@@ -53,8 +53,11 @@ python scripts/remote/collect_results.py --from box1:~/aprime/results/study \
 ```
 
 The collector validates every pull: JSONL-prefix integrity (a torn final
-line is tolerated and counted; earlier corruption fails), line-count
-monotonicity against the previous pull, and a sha256 per file for
+line is tolerated and counted; earlier corruption fails), the
+tuple-succession invariant against the previous pull (every complete tuple
+of the previous version stands byte-for-byte; a non-prefix version is legal
+only as a resume cut inside the final incomplete tuple — the transport
+contract's criterion 2), and a sha256 per file for
 end-of-run comparison with the node.
 
 ## vast.ai quickstart

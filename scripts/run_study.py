@@ -293,6 +293,12 @@ def write_meta(job: CellJob) -> None:
         "config_hash": job.prov.config_hash, "digest": job.digest,
         "params": job.prov.params, "model": MODEL,
         "server_version": server_version(),
+        # The transport watcher reads these two keys verbatim
+        # (docs/knowledge/transport-test-contract.md). This runner records
+        # the classic trio.
+        "expected_samples": (job.prov.params["n_inputs"]
+                             * job.prov.params["k"] * 3),
+        "arms": ["A", "A_prime", "B"],
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }, indent=2), encoding="utf-8")
 

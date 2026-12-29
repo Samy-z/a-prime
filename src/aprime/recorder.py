@@ -46,6 +46,16 @@ across two load regimes.
 A resumed run still has a seam *between* triples, recorded per sample as
 `session` so the seam is visible in the data rather than invisible in the method.
 
+**The tail is repaired before any append.** A hard kill can leave a torn final
+line, and a truncation can leave orphan samples of an incomplete trailing
+tuple; left in place, the next resume would glue its first write onto the torn
+fragment (one permanently unparseable line) or leave the orphans as shadowed
+near-duplicates. On resume the recorder truncates the file to its last
+complete-tuple boundary before appending — it never rewrites earlier bytes —
+which gives the guarantee the transport layer leans on: **after any resume,
+the on-disk file is a prefix of the damaged file cut at a tuple boundary,
+followed by append-only growth** (`repair_checkpoint_tail`).
+
 ## Grouping: by input, not by sample index
 
 All k*3 calls for one input share a prompt prefix, so a server with prompt
@@ -70,6 +80,7 @@ assumed away.
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -278,6 +289,119 @@ def checkpoint_health(path: str | Path, arms: Sequence[str] | None = None) -> di
             "triples": len(by_triple), "dead_triples": dead,
             "error_rate": errored / max(1, len(rows)),
             "messages": sorted({str(s.error)[:80] for s in rows if s.error})[:5]}
+
+
+@dataclass(frozen=True)
+class TailRepair:
+    """What `repair_checkpoint_tail` found and did."""
+
+    examined: bool = False        # the file existed and was scanned
+    torn_fragment: bool = False   # trailing unterminated/unparseable bytes cut
+    orphan_samples: int = 0       # whole valid lines cut (incomplete last tuple)
+    bytes_removed: int = 0
+    retruncated: tuple[str, int] | None = None  # the tuple that will re-record
+    midfile_invalid: int = 0      # unparseable lines BEFORE the tail: warned only
+
+    @property
+    def repaired(self) -> bool:
+        return self.torn_fragment or self.orphan_samples > 0
+
+
+def repair_checkpoint_tail(path: str | Path, arms: Iterable[str]) -> TailRepair:
+    """Truncate tail damage to the last complete-tuple boundary, in place.
+
+    Two kinds of damage are repaired, both produced by a kill or an external
+    truncation and both measured live by the transport test before this
+    existed: a **torn final line** (the next append would glue onto it,
+    leaving one permanently unparseable line that `load_checkpoint` skips
+    forever), and **orphan samples of an incomplete trailing tuple** (the
+    tuple re-records on resume, so the orphans would remain as shadowed
+    near-duplicate lines).
+
+    The repair only ever truncates, and only at a tuple boundary; earlier
+    bytes are never rewritten. A clean tail is a byte-identical no-op, and
+    repairing a repaired file changes nothing. That is the guarantee the
+    folder-sync contract leans on: after any resume the file is a prefix of
+    the damaged file cut at a tuple boundary, followed by append-only growth.
+
+    Unparseable lines *before* the tail are not tail damage and are left
+    untouched (counted in `midfile_invalid`; `load_checkpoint` has always
+    skipped them). Historical checkpoints therefore load exactly as before.
+    """
+    p = Path(path)
+    if not p.exists():
+        return TailRepair()
+    data = p.read_bytes()
+    if not data:
+        return TailRepair(examined=True)
+    roster = set(_roster(arms))
+
+    # One pass with byte offsets: every newline-terminated, non-blank line.
+    # entry = (start, end, key or None, arm or None); key None means invalid.
+    entries: list[tuple[int, int, tuple[str, int] | None, str | None]] = []
+    pos = 0
+    while True:
+        nl = data.find(b"\n", pos)
+        if nl == -1:
+            break
+        line = data[pos:nl]
+        if line.strip():
+            key: tuple[str, int] | None = None
+            arm: str | None = None
+            try:
+                row = json.loads(line.decode("utf-8"))
+                key = (row["input_id"], row["sample_idx"])
+                arm = row["arm"]
+            except (ValueError, TypeError, KeyError, UnicodeDecodeError):
+                key, arm = None, None
+            entries.append((pos, nl + 1, key, arm))
+        pos = nl + 1
+    trailing_start = pos  # unterminated bytes from here, possibly none
+
+    torn = trailing_start < len(data)
+    cut: int | None = len(data) if not torn else trailing_start
+
+    # Unparseable terminated lines that form the suffix join the torn region;
+    # any earlier ones are mid-file damage, warned about by the caller.
+    i = len(entries)
+    while i > 0 and entries[i - 1][2] is None:
+        i -= 1
+    if i < len(entries):
+        torn = True
+        cut = entries[i][0]
+    midfile_invalid = sum(1 for e in entries[:i] if e[2] is None)
+
+    valid_entries = [e for e in entries[:i] if e[2] is not None]
+    orphans = 0
+    retruncated: tuple[str, int] | None = None
+    if valid_entries:
+        last_key = valid_entries[-1][2]
+        # The final maximal consecutive run of the last key:
+        run = []
+        for e in reversed(valid_entries):
+            if e[2] != last_key:
+                break
+            run.append(e)
+        run.reverse()
+        covered = {e[3] for e in run}
+        if not roster <= covered:
+            orphans = len(run)
+            retruncated = last_key
+            cut = run[0][0]
+    elif torn:
+        cut = 0
+
+    if (torn or orphans) and cut is not None and cut < len(data):
+        with p.open("r+b") as fh:
+            fh.truncate(cut)
+            fh.flush()
+            os.fsync(fh.fileno())
+        return TailRepair(examined=True, torn_fragment=torn,
+                          orphan_samples=orphans,
+                          bytes_removed=len(data) - cut,
+                          retruncated=retruncated,
+                          midfile_invalid=midfile_invalid)
+    return TailRepair(examined=True, midfile_invalid=midfile_invalid)
 
 
 # ---------------------------------------------------------------------------
@@ -689,6 +813,26 @@ def record(
 
     samples, done, session = [], set(), 0
     if checkpoint is not None:
+        rep = repair_checkpoint_tail(checkpoint, roster)
+        if rep.repaired:
+            bits = []
+            if rep.torn_fragment:
+                bits.append("a torn final fragment")
+            if rep.orphan_samples:
+                bits.append(f"{rep.orphan_samples} orphan sample(s) of an "
+                            f"incomplete trailing tuple")
+            tup = (f"; tuple {rep.retruncated} re-records"
+                   if rep.retruncated else "")
+            print(f"checkpoint tail repaired: removed {' and '.join(bits)} "
+                  f"({rep.bytes_removed} bytes){tup}. The file is the damaged "
+                  f"file's prefix cut at a tuple boundary; growth stays "
+                  f"append-only.")
+        if rep.midfile_invalid:
+            warnings.warn(
+                f"{rep.midfile_invalid} unparseable line(s) sit before the "
+                f"tail of {checkpoint} — not a tail tear, so they were left "
+                f"untouched; load_checkpoint skips them.",
+                RuntimeWarning, stacklevel=2)
         samples, done, session = load_checkpoint(checkpoint, arms=roster)
         if done:
             print(

@@ -13,8 +13,20 @@ Validation per file, against the transport-test contract
   one torn tail (a partial final line with no newline). A parse failure
   anywhere earlier is non-prefix corruption — a transport fault, not a torn
   write — and fails the pull.
-- line counts must be monotone versus the previous pull of the same file
-  (state kept in ``<staging>/.collect-state.json``); a regression fails.
+- **tuple succession** versus the previous pull of the same file (state kept
+  in ``<staging>/.collect-state.json``): every complete tuple of the previous
+  version must stand byte-for-byte at the start of the new one. A new version
+  that does not begin with the whole previous version is legal only as a
+  **resume cut** — the divergence sits inside the previous version's final
+  incomplete tuple (or torn tail), which is exactly what the recorder's tail
+  repair produces — and is reported as such. Anything else is a lost or
+  changed complete tuple and fails the pull. Raw line counts are displayed
+  but carry no rule: a resume cut can legitimately lower them, and a cut
+  that falls between two pulls can produce versions where neither is a
+  line-level prefix of the other.
+- tuple boundaries come from the ``arms`` list in the ``<stem>.meta.json``
+  beside the file when present; without one, the final run of lines sharing
+  (input_id, sample_idx) is conservatively treated as possibly incomplete.
 - the sha256 is printed for comparison with the node side.
 
     python scripts/remote/collect_results.py --from box1:/home/u/aprime/results/study \
@@ -76,6 +88,102 @@ def validate_jsonl(path: str | Path) -> dict:
             "sha256": sha, "bytes": len(data)}
 
 
+def arms_beside(path: Path) -> list[str] | None:
+    """The roster, read from the ``<stem>.meta.json`` beside a ``.jsonl``."""
+    p = Path(path)
+    if not p.name.endswith(".jsonl"):
+        return None
+    meta = p.with_name(p.name[: -len(".jsonl")] + ".meta.json")
+    if not meta.exists():
+        return None
+    try:
+        arms = json.loads(meta.read_text(encoding="utf-8")).get("arms")
+    except (ValueError, OSError):
+        return None
+    if (isinstance(arms, list) and arms
+            and all(isinstance(a, str) for a in arms)):
+        return arms
+    return None
+
+
+def jsonl_tuple_view(data: bytes, arms: list[str] | None = None) -> dict:
+    """Where the complete-tuple prefix of a recording copy ends.
+
+    Returns ``{stable_bytes, stable_sha256, final_run}``. ``stable_bytes`` is
+    the byte offset of the last complete-tuple boundary: everything before it
+    is settled and may never change in a later version; everything at or after
+    it (an incomplete trailing tuple, a torn tail) may legally be truncated by
+    one resume cut and re-recorded. With ``arms``, the final run of lines
+    sharing (input_id, sample_idx) counts as settled when it covers every arm;
+    without ``arms`` the final run is always treated as possibly incomplete,
+    which is conservative in the safe direction (more divergences read as
+    resume cuts, none as silent corruption misread as fine).
+    """
+    entries: list[tuple[int, int, tuple, str]] = []
+    pos = 0
+    while True:
+        nl = data.find(b"\n", pos)
+        if nl == -1:
+            break
+        line = data[pos:nl]
+        if line.strip():
+            try:
+                row = json.loads(line.decode("utf-8"))
+                entries.append((pos, nl + 1,
+                                (row["input_id"], row["sample_idx"]),
+                                row["arm"]))
+            except (ValueError, TypeError, KeyError, UnicodeDecodeError):
+                break  # validate_jsonl owns corruption verdicts; stop here
+        pos = nl + 1
+
+    stable = 0
+    final_run = None
+    if entries:
+        last_key = entries[-1][2]
+        run = []
+        for e in reversed(entries):
+            if e[2] != last_key:
+                break
+            run.append(e)
+        run.reverse()
+        covered = {e[3] for e in run}
+        if arms is not None and set(arms) <= covered:
+            stable = run[-1][1]          # the file ends on a tuple boundary
+        else:
+            stable = run[0][0]           # final run possibly incomplete
+            final_run = {"input_id": last_key[0], "sample_idx": last_key[1],
+                         "lines": len(run), "arms": sorted(covered)}
+    return {"stable_bytes": stable,
+            "stable_sha256": hashlib.sha256(data[:stable]).hexdigest(),
+            "final_run": final_run}
+
+
+def check_succession(prev: dict, new_data: bytes) -> str:
+    """'first' | 'extension' | 'resume_cut' | 'violation'.
+
+    ``prev`` is the stored state of the previous pull: ``bytes`` and
+    ``sha256`` of the whole file, ``stable_bytes`` and ``stable_sha256`` of
+    its complete-tuple prefix. Extension: the new version begins with the
+    whole previous version. Resume cut: it does not, but the previous
+    version's complete-tuple prefix stands byte-for-byte — the divergence
+    sits inside the previous final incomplete tuple or torn tail, the one
+    shape the recorder's tail repair produces. Violation: a complete tuple
+    of the previous version was lost or changed.
+    """
+    if not prev or "stable_bytes" not in prev or "bytes" not in prev:
+        return "first"  # no previous pull, or pre-upgrade state schema
+    pb = prev["bytes"]
+    if (len(new_data) >= pb
+            and hashlib.sha256(new_data[:pb]).hexdigest() == prev["sha256"]):
+        return "extension"
+    sb = prev["stable_bytes"]
+    if (len(new_data) >= sb
+            and hashlib.sha256(new_data[:sb]).hexdigest()
+            == prev["stable_sha256"]):
+        return "resume_cut"
+    return "violation"
+
+
 def _is_remote(src: str) -> bool:
     # host:/path — but not a Windows drive letter like C:\ or C:/.
     if ":" not in src:
@@ -131,10 +239,42 @@ def main() -> int:
 
     failures = 0
     rows = []
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     for src in args.sources:
         for f in fetch(src, staging, patterns):
+            prev = state.get(f.name, {})
             if f.suffix == ".jsonl":
                 v = validate_jsonl(f)
+                data = f.read_bytes()
+                view = jsonl_tuple_view(data, arms_beside(f))
+                succ = check_succession(prev, data)
+                delta = v["valid_lines"] - prev.get("valid_lines", 0)
+                status = "ok"
+                failed = False
+                if v["corrupt_at"] is not None:
+                    status = f"CORRUPT at line {v['corrupt_at']}"
+                    failed = True
+                elif succ == "violation":
+                    status = ("TUPLE REGRESSION (a complete tuple of the "
+                              "previous pull was lost or changed)")
+                    failed = True
+                elif succ == "resume_cut":
+                    status = "ok (resume cut at a tuple boundary)"
+                elif v["torn_tail"]:
+                    status = "ok (torn tail, prefix kept)"
+                if failed:
+                    # Keep the last good state, so the next pull is judged
+                    # against it rather than against the bad copy.
+                    failures += 1
+                else:
+                    state[f.name] = {
+                        "valid_lines": v["valid_lines"],
+                        "sha256": v["sha256"], "bytes": v["bytes"],
+                        "stable_bytes": view["stable_bytes"],
+                        "stable_sha256": view["stable_sha256"],
+                        "resume_cuts": (prev.get("resume_cuts", 0)
+                                        + (1 if succ == "resume_cut" else 0)),
+                        "pulled_utc": now}
             else:
                 data = f.read_bytes()
                 ok = True
@@ -146,22 +286,17 @@ def main() -> int:
                      "corrupt_at": None if ok else 1,
                      "sha256": hashlib.sha256(data).hexdigest(),
                      "bytes": len(data)}
-            prev = state.get(f.name, {})
-            delta = v["valid_lines"] - prev.get("valid_lines", 0)
-            status = "ok"
-            if v["corrupt_at"] is not None:
-                status = f"CORRUPT at line {v['corrupt_at']}"
-                failures += 1
-            elif f.suffix == ".jsonl" and delta < 0:
-                status = f"REGRESSION ({prev.get('valid_lines')} -> {v['valid_lines']})"
-                failures += 1
-            elif v["torn_tail"]:
-                status = "ok (torn tail, prefix kept)"
-            rows.append((f.name, v["valid_lines"], delta, v["sha256"][:16], status))
-            state[f.name] = {"valid_lines": v["valid_lines"],
-                             "sha256": v["sha256"],
-                             "pulled_utc": time.strftime(
-                                 "%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                delta = v["valid_lines"] - prev.get("valid_lines", 0)
+                status = "ok"
+                if not ok:
+                    status = "CORRUPT (does not parse)"
+                    failures += 1
+                else:
+                    state[f.name] = {"valid_lines": v["valid_lines"],
+                                     "sha256": v["sha256"],
+                                     "pulled_utc": now}
+            rows.append((f.name, v["valid_lines"], delta, v["sha256"][:16],
+                         status))
 
     staging.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state, indent=2, sort_keys=True),

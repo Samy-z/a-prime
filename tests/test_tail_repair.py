@@ -1,0 +1,224 @@
+"""The checkpoint tail repair (resume after external damage).
+
+Found live by the transport test, not hypothesized: truncate a finished
+checkpoint mid-line and resume, and the first new write glues onto the torn
+fragment (one permanently unparseable line, exit 0); truncate it between a
+tuple's lines and the orphan samples stay behind as shadowed near-duplicates
+while their tuple re-records. The repair truncates to the last complete-tuple
+boundary before any append — never rewriting earlier bytes — so after any
+resume the file is a prefix of the damaged file cut at a tuple boundary,
+followed by append-only growth. The folder-sync succession invariant
+(transport-test contract, criterion 2) leans on exactly that.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "remote"))
+
+from aprime.adapter import ARMS  # noqa: E402
+from aprime.recorder import (  # noqa: E402
+    iter_invocations,
+    load_checkpoint,
+    record,
+    repair_checkpoint_tail,
+)
+from aprime.stub import build_arms  # noqa: E402
+
+
+def _arms(ids, affected=frozenset()):
+    a, ap, b = build_arms(list(ids), set(affected))
+    return {"A": a, "A_prime": ap, "B": b}
+
+
+def _record(tmp_path, ids, k=2, arms=None):
+    cp = tmp_path / "run.jsonl"
+    record(iter_invocations(ids), arms or _arms(ids), k=k, checkpoint=cp)
+    return cp
+
+
+def _whole_lines(cp: Path) -> list[bytes]:
+    raw = cp.read_bytes()
+    assert raw.endswith(b"\n")
+    return raw.split(b"\n")[:-1]
+
+
+def _offset_of(lines: list[bytes], j: int) -> int:
+    return sum(len(ln) + 1 for ln in lines[:j])
+
+
+def _distinct(cp: Path) -> set[tuple]:
+    rows = [json.loads(ln) for ln in _whole_lines(cp)]
+    return {(r["input_id"], r["sample_idx"], r["arm"]) for r in rows}
+
+
+# ------------------------------------------------- the two live reproductions
+
+
+def test_a_cut_inside_a_line_no_longer_glues_the_next_write(tmp_path):
+    """Reproduction (i): a finished 18-sample checkpoint truncated mid-line.
+    Before the repair, the resume appended straight after the torn fragment
+    and left one permanently unparseable line while exiting 0."""
+    ids = [f"i{n}" for n in range(3)]
+    cp = _record(tmp_path, ids, k=2)
+    lines = _whole_lines(cp)
+    assert len(lines) == 18
+    # Cut inside the 8th line (1-based): 7 whole lines + a torn fragment.
+    cut = _offset_of(lines, 7) + len(lines[7]) // 2
+    cp.write_bytes(cp.read_bytes()[:cut])
+
+    rec = record(iter_invocations(ids), _arms(ids), k=2, checkpoint=cp)
+    out_lines = _whole_lines(cp)
+    assert len(out_lines) == 18, "no extra and no missing lines"
+    for ln in out_lines:
+        json.loads(ln)  # every line parses: nothing glued
+    assert len(_distinct(cp)) == 18, "no shadowed duplicates"
+    assert len(rec.samples) == 18
+
+
+def test_an_orphan_sample_of_an_incomplete_tuple_is_truncated(tmp_path):
+    """Reproduction (ii): a cut after 7 whole lines (one sample into a tuple)
+    used to leave 19 samples of which 18 were distinct."""
+    ids = [f"i{n}" for n in range(3)]
+    cp = _record(tmp_path, ids, k=2)
+    lines = _whole_lines(cp)
+    cp.write_bytes(b"\n".join(lines[:7]) + b"\n")
+
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.examined and rep.repaired
+    assert rep.orphan_samples == 1 and not rep.torn_fragment
+    assert rep.retruncated == ("i1", 0)
+    assert len(_whole_lines(cp)) == 6, "truncated to the tuple boundary"
+
+    rec = record(iter_invocations(ids), _arms(ids), k=2, checkpoint=cp)
+    assert len(_whole_lines(cp)) == 18
+    assert len(_distinct(cp)) == 18
+    assert len(rec.samples) == 18
+
+
+# --------------------------------------------------------------- guarantees
+
+
+def test_a_clean_tail_is_a_byte_identical_no_op(tmp_path):
+    ids = [f"i{n}" for n in range(3)]
+    cp = _record(tmp_path, ids, k=2)
+    before = hashlib.sha256(cp.read_bytes()).hexdigest()
+
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.examined and not rep.repaired and rep.bytes_removed == 0
+    assert hashlib.sha256(cp.read_bytes()).hexdigest() == before
+
+    record(iter_invocations(ids), _arms(ids), k=2, checkpoint=cp)
+    assert hashlib.sha256(cp.read_bytes()).hexdigest() == before, (
+        "a complete recording resumed is a no-op")
+
+
+def test_repair_is_idempotent_on_a_damaged_file(tmp_path):
+    ids = [f"i{n}" for n in range(3)]
+    cp = _record(tmp_path, ids, k=2)
+    raw = cp.read_bytes()
+    cp.write_bytes(raw[: len(raw) - 40])  # tear the final line
+
+    first = repair_checkpoint_tail(cp, ARMS)
+    assert first.repaired
+    after_once = cp.read_bytes()
+    second = repair_checkpoint_tail(cp, ARMS)
+    assert not second.repaired
+    assert cp.read_bytes() == after_once
+
+    # And the repaired file is a prefix of the damaged one, cut on a boundary.
+    assert raw.startswith(after_once)
+    assert len(after_once) % 1 == 0 and after_once.endswith(b"\n")
+
+
+def test_the_repair_works_on_a_roster_wider_than_the_trio(tmp_path):
+    """The ENG-011 roster generalisation must inherit the repair: tuple
+    boundaries are the roster's width, not three."""
+
+    class _Relabel:
+        def __init__(self, inner, arm):
+            self.inner, self.arm = inner, arm
+
+        def invoke(self, inv):
+            return self.inner.invoke(inv)
+
+    ids = ["i0", "i1"]
+    extra, _, _ = build_arms(list(ids), set())
+    arms4 = dict(_arms(ids))
+    arms4["A_second"] = _Relabel(extra, "A_second")
+    roster = ["A", "A_prime", "B", "A_second"]
+
+    cp = tmp_path / "run.jsonl"
+    record(iter_invocations(ids), arms4, k=2, checkpoint=cp)
+    lines = _whole_lines(cp)
+    assert len(lines) == 2 * 2 * 4
+    # One complete 4-line tuple plus one orphan sample.
+    cp.write_bytes(b"\n".join(lines[:5]) + b"\n")
+
+    rep = repair_checkpoint_tail(cp, roster)
+    assert rep.repaired and rep.orphan_samples == 1
+    assert len(_whole_lines(cp)) == 4
+
+    record(iter_invocations(ids), arms4, k=2, checkpoint=cp)
+    out = _whole_lines(cp)
+    assert len(out) == 16
+    assert len(_distinct(cp)) == 16
+    for ln in out:
+        json.loads(ln)
+
+
+def test_midfile_damage_is_warned_about_and_left_untouched(tmp_path):
+    """Unparseable lines before the tail are not tail damage: the guarantee
+    never licenses rewriting history, and load_checkpoint has always skipped
+    them. The incomplete tuple they leave behind re-records by appending."""
+    ids = [f"i{n}" for n in range(3)]
+    cp = _record(tmp_path, ids, k=2)
+    lines = _whole_lines(cp)
+    lines[4] = b"{this is not json"
+    cp.write_bytes(b"\n".join(lines) + b"\n")
+    damaged = cp.read_bytes()
+
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.examined and not rep.repaired
+    assert rep.midfile_invalid == 1
+    assert cp.read_bytes() == damaged, "mid-file bytes are never rewritten"
+
+    with pytest.warns(RuntimeWarning, match="before the tail"):
+        rec = record(iter_invocations(ids), _arms(ids), k=2, checkpoint=cp)
+    assert cp.read_bytes().startswith(damaged), "append-only past the damage"
+    assert len(rec.samples) == 18
+    kept, done, _ = load_checkpoint(cp)
+    assert len(done) == 6 and len(kept) == 18
+
+
+def test_a_file_that_is_only_a_torn_fragment_restarts_clean(tmp_path):
+    cp = tmp_path / "run.jsonl"
+    cp.write_bytes(b'{"input_id": "i0", "arm": "A"')
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.repaired and rep.torn_fragment
+    assert cp.read_bytes() == b""
+
+
+# ------------------------------------------------- the transport runner meta
+
+
+def test_transport_meta_carries_the_roster_fields(tmp_path, monkeypatch):
+    """The watcher on the recovering side reads `expected_samples` and `arms`
+    verbatim; n*k*3 computed on its side breaks with any other roster."""
+    import stub_transport_runner as st
+
+    monkeypatch.setattr(st, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(st, "STOP", tmp_path / "TRANSPORT.STOP")
+    rc = st.run_recording(n=2, k=1, delay=0.0, seed=1)
+    assert rc == 0
+    meta = json.loads(next(tmp_path.glob("*.meta.json")).read_text(
+        encoding="utf-8"))
+    assert meta["expected_samples"] == 2 * 1 * 3
+    assert meta["arms"] == list(ARMS)

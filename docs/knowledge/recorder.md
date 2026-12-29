@@ -20,6 +20,15 @@ through the same `record()`:
   called back to back and written atomically; a kill mid-tuple discards the
   partial tuple on resume, whatever the width. The lead rotates across the
   whole roster, so no arm owns the cold-cache position (MTH-015).
+- **The tail is repaired before any append** (`repair_checkpoint_tail`,
+  run by `record` on every resume): a torn final line or the orphan samples
+  of an incomplete trailing tuple are truncated back to the last
+  complete-tuple boundary — earlier bytes are never rewritten, and a clean
+  tail is a byte-identical no-op. After any resume the file is a prefix of
+  the damaged file cut at a tuple boundary, then append-only growth; the
+  transport contract's succession invariant leans on exactly this.
+  Unparseable lines *before* the tail are warned about and left untouched
+  (`load_checkpoint` has always skipped them).
 - **Canonical arm order** is the classic trio first, in `ARMS` order, then
   the rest sorted — deterministic across resumes whatever dict order a caller
   builds, and exactly the old order for the trio, so the rotation pattern of
