@@ -1104,3 +1104,30 @@ and layer-2 docs land under this entry's rules).
 the class field becomes a stratum, by dated amendment), or a recovered
 checkpoint ever differs from its node-side original (then the transport,
 not the recording, is the suspect).
+
+## MTH-028 — DELIVERED (dated append, 2026-12-29): the enablement package landed the same day
+
+Commits 67bf0f9 and 308e4fc, suite 420 passed. Provisioning verifies
+every pulled model's digest against its pin and refuses on mismatch (exit
+5); the cell wrapper is pausable and refuses to start over a leftover
+stop flag; the collector validates JSONL-prefix integrity, line-count
+monotonicity and per-file hashes from ssh paths and plain directories
+alike; `capture()` stamps hostname and GPU into notes, unhashed —
+committed hashes 808db788/60ac2051 recompute unchanged under a spoofed
+host, by test. The OpenFleet transport workload
+(`scripts/remote/stub_transport_runner.py`, no model, no GPU) and the
+cold-readable acceptance contract
+(`docs/knowledge/transport-test-contract.md`) are committed, so the
+orchestrator's lead session can consume both from the repository. A
+.gitattributes LF pin keeps shell scripts Linux-runnable out of this
+Windows checkout. Honest gap, stated in the build: a full live provision
+(ollama install through suite) is untested until the first real box;
+`--plan` ran clean under WSL.
+
+Three builder choices reviewed and accepted: (1) host fields ride every
+future capture — precedent is `platform` and `notes.model_host`, the
+journal already names this machine, and a caller key overrides per run;
+(2) the collector's monotonicity state assumes one staging directory per
+box, as its doc states; (3) the stop-flag asymmetry is kept deliberately
+— the transport test's flag is disposable and self-clearing, a real
+recording's STUDY.STOP is a guard that only an explicit clear releases.
