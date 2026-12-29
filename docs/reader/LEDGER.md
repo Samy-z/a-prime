@@ -428,3 +428,40 @@ already matches; the title block is the reader seat's to update.
 proteomics-as-lineage passage.
 **Reopen if:** the second study lands cross-system results, which would
 re-open the subtitle's scope.
+
+## RDR-011 — D24 executed: the README is the front door, at the corrected paper's claim level (2026-12-29)
+
+The gate opened with the owner's existence declaration (HANDOFF §29) and
+the front door landed only after the cold read's corrections were ratified
+and in (STD-016), so the door was written against the honest paper, never
+the other way round. Commits 0259911 and edda553 (the seat caught and
+fixed its own miscount of the limits section before reporting — sixteen,
+not fifteen).
+
+What the door claims, it backs: every factual claim traces to a paper
+passage, the four non-negotiable limits appear at their corrected values
+(the cleared-the-bar floor; the 17.5 / 71 / 98.5 envelope; direction, not
+magnitudes; nothing against production), the agent silence is presented as
+a finding with its information-per-output reading, and the embedding
+sentence is quoted from the abstract rather than paraphrased. The demo
+block quotes a live run made for the rewrite (20261229T074520Z at
+35a0ce1), ground-truth tail included — the old README asserted the ground
+truth in prose and never showed it. check_prose: zero internal
+identifiers, zero undefined terms.
+
+Dropped with reasons, accepted here: the coverage table, blind-spot
+figure, embedding deep-dive, prior-art section and the two transplant
+ideas move to the paper, which the door now treats as the single entry
+point; the probes.md/detector.md links go per RDR-003 (a README link
+makes a maintainer doc inherit the stranger's contract), and their
+rewrite commitment lapses in reader STATE. Three old limits bullets
+(small shifts, dedup, judgement-set gating) now live only as paper limits
+5, 8 and 9 — accepted: four limits at the door, sixteen in the paper, is
+the intended division.
+
+**Evidence:** 0259911, edda553; the seat's claim-by-claim backing list
+and the live demo output (this session, 2026-12-29); HANDOFF §17 (D24),
+§29 (the gate).
+**Reopen if:** the paper's claim surface moves again (the door must
+follow within the same day's commits), or the venue decision changes what
+the front door must link first.
