@@ -132,7 +132,7 @@ null, and what it means for one text to entail another.
 
 ## Honest limits
 
-The paper's section 9 carries fifteen measured limits. These four are the
+The paper's section 9 carries sixteen measured limits. These four are the
 ones to know before running the tool at all.
 
 - **The tool cannot report fewer than ten changed inputs at its default
