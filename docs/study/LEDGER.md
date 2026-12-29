@@ -977,3 +977,59 @@ fires from a fork.
 80f0598); the repository and PyPI pages as read that day.
 **Reopen if:** the project resumes maintenance or a fork ships a
 black-box mode.
+
+## STD-016 — The claim surface after the cold read: the abstract carries the negative result, the floor says cleared-the-bar, transfer is across systems (2026-12-29)
+
+The owner declared the paper exists (HANDOFF §29); the first consequence
+was a cold read by an agent with no project context — fifty-one findings,
+the arithmetic redone by hand — then a verification pass that checked
+every factual finding against artifacts before any text moved. Mechanical
+repairs and sourcing landed at 22934bc, 80f0598, 9a01117 and 8d59d31; the
+claim-surface corrections were ratified by the owner on 2026-12-29 and
+landed at cf069b7. What changed at claim level, declared per the STD-012
+discipline:
+
+1. **The abstract now carries the paper's own strongest negative
+   result**: the agent cell re-recorded at twenty samples stayed silent,
+   and the zero measures information per agent output, not sample count.
+   The abstract had been filled 2026-10-17 and never updated for STD-015.
+2. **The floor is stated as what it is, everywhere**: an empty report
+   means fewer than ten inputs CLEARED the bar, not that fewer than ten
+   changed — the two cannot be told apart from the report alone.
+   Hospitality JSON (25 touched, empty report) was the paper's own
+   counterexample to the old wording.
+3. **"Transfer" is reframed at system level.** The verification confirmed
+   the cold reader's sharpest hit: the 896 development pairs span
+   banking, logistics and hospitality (probes/seeds.py), so "nothing was
+   tuned to any of these three domains" was false as written. The claim
+   now reads: no deployed threshold is fitted to any domain — each
+   system's decoys set its own — while the development material that
+   chose the checks shares the subject vocabularies; what the matrix
+   tests is the self-calibrating method on systems it never saw.
+4. **The motivating case is marked untested**: every recorded fault
+   changes what the system knows, never which model writes; the
+   model-swap regime is explicitly future work.
+5. **Pre-registration honesty**: section 7's "stands as written" now
+   carries three dated square-bracket insertions where post-hoc content
+   sits, instead of claiming untouched cleanliness.
+6. **Statistical candor landed as one block**: per-check budgets with the
+   union reported without a budget claim of its own; the blindness rule's
+   leniency stated with its price; decoy exchangeability named argument,
+   not theorem; the prediction's false-alarm half read as direction at
+   overlapping intervals; banking-extraction as demonstration, not tested
+   forecast; realised base rates printed beside the matrix; the
+   per-domain decision-flip correction (the fault flips MORE than
+   self-variation in logistics and hospitality; banking alone sits
+   inside); limit 10's symmetry claim fixed for the two directional
+   checks; and the synthetic envelope quoted in its corrected-estimator
+   form — 17.5 / 71 / 98.5 — superseding the first-recorded 8 / 73 / 98
+   in the two places that still carried them (this entry's commit).
+
+**Evidence:** the cold reader's report and the verification table
+(2026-12-29, this session); commits 22934bc, 80f0598, 9a01117, 8d59d31,
+cf069b7 and this one; the owner's ratification message.
+**Open, pre-submission, not blocking:** full-text checks of
+arXiv:2606.28337's quoted figure and of HalluScan (arXiv:2605.02443); the
+LibreChat issue and the LinkedIn post read directly.
+**Reopen if:** a venue review contradicts one of the reframings, or LOSO
+runs and the transfer wording must widen or narrow.

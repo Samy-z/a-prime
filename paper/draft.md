@@ -319,9 +319,11 @@ interchangeable, because only the first fixes the coarseness.
 
 On a synthetic system where we control exactly which inputs changed, we
 measured how often a moderate change is caught at the `0.10` budget. With ten
-samples per cloud the answer was 8 percent. With twenty it was 73 percent. With
-forty, 98 percent. Ten is a floor from counting arguments and it is
-indistinguishable from nothing in practice. The working minimum is twenty,
+samples per cloud the answer was 17.5 percent. With twenty it was 71 percent.
+With forty, 98.5 percent (re-measured under the corrected tied-score
+estimator; the first-recorded figures were 8, 73 and 98, and both passes are
+in the findings log). Ten is a floor from counting arguments and, at one
+moderate change in six caught, not a working rate. The working minimum is twenty,
 which means sixty model calls per input across the three runs. Budget for that
 and reduce the number of inputs before reducing samples per cloud, because the
 sample count is what the statistic stands on.
@@ -1626,8 +1628,9 @@ first four are the ones a reader must know before running the tool at all.
    ten of its inputs genuinely change, and separate, when the system does.
 
 2. **Twenty samples from each run is the real minimum, which is sixty model
-   calls for every input you test.** At ten samples the tool caught 8 percent
-   of moderate changes; at twenty, 73 percent; at forty, 98 percent. Cut the
+   calls for every input you test.** At ten samples the tool caught 17.5
+   percent of moderate changes; at twenty, 71 percent; at forty, 98.5 percent
+   (the corrected estimator's re-measurement). Cut the
    number of inputs before cutting samples per cloud.
 
 3. **The figures describe our instruments, not the technique.** Most checks

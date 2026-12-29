@@ -230,9 +230,12 @@ Not built: the severity titration rerun (needs k>=20 and a fault with a
 severity knob, bench METHODS), LOSO, the embedding style-stability gate, the
 Palworld adapter. F2 and F11 are built and unit-tested, never run live. The
 paper is drafted in every section; section 8 and Appendix F describe the
-nine-cell k=6 matrix in the two-question shape and the four k=20 cells
-against the D25 prediction (2026-10-17), silent cells diagnosed; the abstract
-carries its result; subtitle per RDR-010. The three 2026-10-20 proposals were
+nine-cell k=6 matrix in the two-question shape and the five k=20 cells,
+silent cells diagnosed; subtitle per RDR-010. **Cold-read audited and
+claim-surface corrected 2026-12-29 (51 findings, each verified before any
+edit; STD-016, cf069b7):** the abstract carries the agent k=20 negative
+result, the floor reads cleared-the-bar, and transfer is stated at system
+level (the development pairs span the three domains, seeds.py). The three 2026-10-20 proposals were
 ratified 2026-11-04 (MTH-027, HANDOFF §27); the Design-R audit's five
 decisions were ratified and delivered 2026-11-11 (MTH-027 appends one to
 three, ENG-011: the Emery max-method selects at r>1, the recorder takes
