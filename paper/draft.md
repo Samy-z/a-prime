@@ -10,8 +10,10 @@ nothing in a normal test suite says which inputs now behave differently,
 because the tests check the code and not the model's judgement, and nobody
 has labels for their own domain. We describe a method that finds those inputs
 from the output text alone, with a false-alarm rate the user chooses in
-advance, and we ask whether such a method built on one domain still works when
-moved to another, which no published work answers.
+advance, and we ask whether such a method, its checks and instruments chosen
+on development material, still works on systems it was never developed
+against, as their domain changes with them — which no published work
+answers.
 
 The method runs the old system twice. The second run is a comparison in which
 nothing changed, so its differences are noise, and that noise sets the
@@ -22,8 +24,9 @@ system's own output, which catch a class of failure no meaning check can see.
 Of eight kinds of factual change, one judging model catches seven at 83 to 100
 percent of cases; the eighth, a deleted condition, needs the same model asked a
 different question, and the sign of that answer names the fault. Comparing
-embeddings, the obvious approach, performed below chance on three model
-families.
+embeddings, the obvious approach, performed at or below a coin flip in all
+three model families tested, failing exactly on the changes that matter
+most.
 
 On nine systems spanning three domains and three output formats, one fault
 class and one model, with every threshold set by each system's own second
@@ -34,14 +37,19 @@ systems out of three is too few to say how often this would hold on a new
 system: it puts the per-system success rate somewhere above 0.29, the lower
 end of a 95 percent interval, and says no more. Structured and agent outputs were silent at six
 samples in five of six cells, every one diagnosed as under-resolved rather
-than blind; the one structured cell recorded again at twenty samples caught
-21 of 21 changed inputs with no false alarm. What governed detection was the
+than blind. Re-recorded at twenty samples, the two silent formats diverged:
+the structured cell went from nothing to every one of its 21 changed inputs
+caught with no false alarm, while the agent cell stayed silent — there the
+system's own run-to-run variation grows as fast as the fault signal, so the
+zero measures how little one agent output says about this fault, not the
+sample count. What governed detection was the
 output format and the number of samples per input, not the domain, a
 finding this study generated rather than set out to test.
 
-Two limits matter most. The method cannot report fewer than ten changed
+Two limits matter most. The method cannot certify fewer than ten changed
 inputs at its default setting, by arithmetic, so an empty report means fewer
-than ten changed and not that nothing did. And every figure describes one
+than ten inputs cleared the bar, not that nothing changed, and the two
+cannot be told apart from the report alone. And every figure describes one
 judging model: a second model of the same kind reproduced the direction of
 every finding and none of the magnitudes, with gaps of up to 47 points.
 Nothing here has yet run against a production system.
@@ -90,7 +98,9 @@ open-source platform for about ten months and was found by a manual database
 query; and an airline's chatbot gave a customer wrong refund policy that took
 fifteen months and a tribunal to surface. Not one of these was caught by the
 operator's own automated evaluation. Every one was found by a person noticing,
-or by somebody running a ground-truth probe.
+or by somebody running a ground-truth probe — with the selection effect
+stated: failures an operator's own evaluation did catch are the ones least
+likely to be written up at all.
 
 ### What the incident record also tells us
 
@@ -113,8 +123,10 @@ A method that takes your old system, your new system and a few hundred of
 your own inputs, and reports which inputs changed behaviour and how often it
 is likely to be wrong when it says so. It does this without knowing what your
 outputs mean. The method is a tool; the contribution we care more about is the
-study attached to it, which asks whether detection built on one domain still
-works when moved to another. Nobody has published an answer to that, and the
+study attached to it, which asks whether detection whose checks and
+instruments were chosen on development material still works on systems it
+was never developed against, as their domain changes with them. Nobody has
+published an answer to that, and the
 study is designed so that the answer can be no; section 8 reports what it has
 said so far.
 
@@ -259,7 +271,11 @@ depend on each other, and a corpus drawn from real traffic is full of near
 duplicates with lumpy dependence that nobody has characterised. The decoys do
 not need that dependence characterised, because they are subject to it too.
 They also need no distributional assumption and no p-value: any check works
-as long as a larger number means more different.
+as long as a larger number means more different. That inheritance is an
+argument, not a theorem: what the guarantee formally needs is that under no
+change, target and decoy scores are exchangeable, and limit 8 names the
+known way a corpus can break it, undetected near-duplicates. The synthetic
+validation below is where the arithmetic is checked against truth.
 
 ### The floor: the tool cannot report fewer than ten changed inputs
 
@@ -342,9 +358,14 @@ so one per-shape threshold has never been compared against another.
 
 The only place a false discovery rate can be checked is a system whose true
 answer is known, which no real system provides. On a synthetic one with known
-ground truth, across nine combinations of sample count and change size, asking
-for at most 10 percent false alarms produced 10.1 percent or less in every
-cell. On the worked example that ships with the code, three hundred inputs of
+ground truth — four hundred inputs of which forty changed, three sample
+counts (ten, twenty and forty per cloud) crossed with three change sizes,
+five seeds per cell — asking for at most 10 percent false alarms produced a
+realised rate of 10.1 percent or less in every cell. The validation was
+re-run after the tied-score correction that section 8's provenance notes
+describe: power moved only downward, by at most 0.075, and the realised
+rate fell exactly where it had sat closest to the budget, 0.100 to 0.092 in
+the tightest cell. Both passes are in the findings log. On the worked example that ships with the code, three hundred inputs of
 which thirty really changed, the tool flagged twenty-nine, of which one was a
 false alarm: 3.4 percent against the 10 percent budget, catching 28 of the 30.
 
@@ -352,7 +373,10 @@ No check votes. Each reports on its own, because combining them would need
 weights, weights would have to be fitted, and fitting them anywhere other than
 inside the held-out validation described in section 7 is exactly what would
 make the result untrustworthy. The report names which check fired on each
-input, and the reader decides.
+input, and the reader decides. Each check holds its own budget, so the union
+of flags is reported without a budget claim of its own: several checks at 10
+percent each need not give 10 percent on the union, and the realised rates
+of section 8 are the empirical check on how much that costs.
 
 For the record, the full roster. Six checks ship: the **share-of-answers**
 check (how much of the mix over distinct answers moved), the **new-answers**
@@ -408,7 +432,10 @@ check's threshold at the point where it wrongly fires on 5 percent of the
 preserving pairs, and then ask what share of each kind of breaking pair it
 catches at that same threshold. We call that share the detection rate, and it
 is always out of 64 pairs. Where a check is read at both ends, the budget is
-2.5 percent per end.
+2.5 percent per end. The 5 percent budget here is a measurement convention
+for comparing checks on hand-built pairs; the shipped tool never uses these
+thresholds — deployment cuts come from section 3's decoys — so this section
+predicts what a check can see, not the rates the tool achieves.
 
 The second figure is a ranking score, the probability that a randomly chosen
 breaking pair scores higher than a randomly chosen preserving pair. A score of
@@ -916,7 +943,9 @@ from every transfer number and reported on its own.
 This section was written before any of it had run, so that a reader could
 judge the design before the result existed, and so that the result, when it
 came, could not be shaped by the design being written afterwards. It stands
-as written; section 8 reports what has run against it.
+as written, with three dated insertions in square brackets where they sit,
+each added after the run it quotes; nothing else was edited after the fact.
+Section 8 reports what has run against it.
 
 ### The claim the study can support
 
@@ -986,13 +1015,14 @@ untraceable number in a results file looks usable.
 
 ### The cost, and where it goes
 
-Detection is cheap and recording is not. On the first run against a real
-system, recording took 589 seconds and detection 10. At the working minimum of
+Detection is cheap and recording is not. [Added after the first run:
+recording took 589 seconds and detection 10 on the development system.] At
+the working minimum of
 twenty samples per cloud and three runs, one system in one domain and format
 is 1,800 model calls for thirty inputs, and a chained tool-calling format
-costs about three and a half times a summarising one. [Measured in section 8
-at six samples: three and a half to fifteen times, by domain, and eight and a
-half across the row.] Three things keep that
+costs about three and a half times a summarising one. [Added after the
+runs: measured in section 8 at six samples, three and a half to fifteen
+times by domain, and eight and a half across the row.] Three things keep that
 tractable: calls for one input are grouped so a server with prompt caching
 pays the shared prefix once per input rather than once per call, which on the
 measured hardware is the difference between weeks and hours; runs checkpoint
@@ -1014,8 +1044,8 @@ regressions beyond what the holdout can support; that the tool can tell a
 regression from an improvement; and any headline number produced under a
 random split.
 
-Section 8 holds the results of the six-sample matrix and of the
-twenty-sample rows, and ends with what is missing.
+[Added as the results landed: section 8 holds the six-sample matrix and
+the twenty-sample rows, and ends with what is missing.]
 
 ## 8. Results
 
@@ -1046,7 +1076,9 @@ accounts for 88 percent, the column, the domain, for 3 percent, and 9
 percent is left over. Counting only whether a cell reported anything at all,
 the split is 70 percent to 10. The summary row caught 79 to 88 percent in
 every domain; the JSON row caught 48 percent in one domain and nothing in
-two; the agent row caught nothing anywhere.
+two; the agent row caught nothing anywhere. Nine numbers, five of them
+zero, carry no uncertainty statement; the split describes this matrix and
+estimates nothing.
 
 So the registered question has its answer at its width. On the summary
 format, detection transferred across all three domains; three systems out
@@ -1171,6 +1203,17 @@ flagged; then how many inputs were flagged in all and how many of those the
 fault had not touched. A cell where nothing was flagged is one where no check
 found a threshold it could justify at the budget.
 
+Base rates, as realised. Section 7 promised the rate at which inputs change
+would be controlled across domain cells by design; the design control is
+construction — identical pack structure, the same fault configuration,
+forty inputs per cell — and the realised touch rates are these: on prose
+the fault touched 17 of 35 labelled inputs, 14 of 40 and 21 of 40; on JSON
+11 of 20 labelled, 23 of 40 and 25 of 40; on the agent format 26, 25 and 26
+of 40. The contrasts this section reads are not base-rate artifacts: silent
+hospitality JSON (25 of 40 touched) sits beside detecting logistics JSON
+(23 of 40), and the agent row is silent at the highest, most uniform rates
+in the matrix.
+
 Read by column, no domain is consistently easy or hard: logistics is the one
 domain where JSON worked, and banking and hospitality each detect at the top
 of the prose row and nowhere else. The rest of this section takes the format
@@ -1189,14 +1232,23 @@ JSON system, so a per-format reading is the most this matrix supports.
 On the summary format the detector caught 88 percent of the inputs the fault
 touched in banking (15 of 17), 79 percent in logistics (11 of 14) and 86
 percent in hospitality (18 of 21). Pooled, 44 of 52, with a 95 percent interval
-from 72 to 92 percent. Nothing in the detector was tuned to any of these three
-domains; every threshold was set by each system's own second baseline run.
+from 72 to 92 percent. No deployed threshold was fitted to any of these
+three domains — every cut comes from each system's own second baseline
+run — but the development material that chose the checks and fixed the
+clustering cut spans the same three subject vocabularies plus a fourth
+(Appendix C). What was never seen in development is each system, its pack
+and its distribution; the transfer the matrix tests is across systems whose
+domain changes with them.
 The width of the claim is set by the unit of evidence, which is the system:
 three systems succeeded, and three successes out of three say only that
 the per-system success rate is above 0.29, the lower end of the same kind of
 range, so the row says that transfer across these three domains happened and cannot yet say
 how often it happens. Within that width, for one fault class, one model and
-one output format, the paper's title question has the answer yes.
+one output format, the paper's title question has the answer yes. What
+moves across domains is the method and its development-fitted instruments;
+no fitted threshold moves, because each system's decoys set their own —
+transfer here means the self-calibrating procedure keeps its promise on
+systems it never saw.
 
 ### On JSON, the failure is shaped by format, not domain
 
@@ -1254,7 +1306,12 @@ count. It is a defect if that estimate is at or under the budget and nothing
 was reported anyway. The spread of the second baseline run's scores is
 reported next to the verdict and does not change it. The order matters
 because once "the estimator could not certify it" is an available reading,
-every silence can be called resolution afterwards.
+every silence can be called resolution afterwards. The blindness rule is
+deliberately lenient the other way — one check with any positive average
+separation escapes it, with no margin for noise — so "not blind" is a weak
+certificate: hospitality escapes by 0.13 on one check. The order was frozen
+so that "resolution-limited" could not be reached for free; the leniency of
+the blindness exit is its price, and it is stated rather than smoothed.
 
 Under that rule all three agent cells are resolution-limited, and none is
 blind. In banking, the share-of-answers and new-answers checks place 4
@@ -1280,7 +1337,7 @@ because blindness requires that no check orders the touched inputs above the
 decoys even on average, and in every cell at least one does. The three
 diagnosis files are named in Appendix F.
 
-Two readings that need no judging model say why the decoys are so wide.
+#### Why the decoys are that wide: two readings that need no judging model
 
 The agent format is far more varied in its wording. After normalisation, 83,
 71 and 86 percent of the samples that entered clustering in the three agent
@@ -1326,8 +1383,12 @@ changed on 3 of 26, 11 of 25 and 9 of 26 touched inputs, and on 2 of 14, 5 of
 the system's decision less often than the system changed its own mind between
 two identical runs.
 
-For a user of an agent, the decision is the output that matters, and on this
-fault it stayed inside the system's own variation. A check over the wording
+For a user of an agent, the decision is the output that matters. In banking
+the fault changed it less often than the system changed its own mind
+between two identical runs (3 of 26 touched against 7 of 40); in logistics
+and hospitality it changed it more often (11 of 25 and 9 of 26, against 7
+and 8 of 40), yet never so often that ten inputs could clear decoys this
+wide. A check over the wording
 cannot be expected to report at a 10 percent budget what the decision itself
 does not show, unless the rationale changed where the decision did not. The
 judging-model checks separated four inputs in banking, four in logistics and
@@ -1335,7 +1396,11 @@ none in hospitality; whether those are inputs whose decision held is not
 something the stored diagnosis can say, because it keeps scores and not
 which input each score belongs to. Before the diagnosis ran, the expectation written down from these
 two readings was that the decoys would be as wide as the touched inputs, and
-that is what it found for most inputs. At twenty samples per cloud the
+that is what it found for most inputs.
+
+#### Recorded again at twenty samples: the decisive point
+
+At twenty samples per cloud the
 statistic takes 21 values rather than 7, and the banking cell was recorded
 again at that size to ask. The finer grid did improve the estimate: the
 best cut of the share-of-answers check moved from 0.25 to 0.22, nine
@@ -1415,7 +1480,10 @@ to 0.15; at six samples it was a bracket from 0.08 to 0.14 that straddled
 the budget. Cell by cell, none of 16 flags, 1 of 15 and 2 of 23, against a
 bracket of 0.05 to 0.21, none of 11 and 3 of 21.
 
-Both halves of the prediction held. Recall moved modestly, up six points from 85 to 91 percent,
+Both halves of the prediction held, the second at interval width: 0.056
+against the six-sample bracket of 0.08 to 0.14 moves in the predicted
+direction, and the intervals overlap too much to call it more than
+direction. Recall moved modestly, up six points from 85 to 91 percent,
 because the fault is close to all-or-nothing per input and was mostly seen
 already: 73 of the 77 touched inputs in these four cells fired on all twenty
 of their samples. The false alarms moved to the budget's side, because what
@@ -1427,8 +1495,10 @@ estimator could make, 9 of them known to be touched and 8 with lost labels,
 but two decoys stood there too, for an estimate of 0.176 against the 0.10
 budget; at twenty it caught every one of its 21 touched inputs and flagged
 nothing else. That is the
-confirmatory arm of the post-hoc finding in the opening, and it confirms it
-for one format in one domain: the silence was the price of six samples, and
+confirmatory arm of the post-hoc finding in the opening (the extraction
+re-record was commissioned beside the summary row rather than written into
+the prediction, so it is read as demonstration, not tested forecast), and
+it confirms it for one format in one domain: the silence was the price of six samples, and
 twenty paid it. It did not extend to the agent format: the agent cell
 recorded at twenty samples stayed silent, and the agent paragraphs above
 measure why — there the binding constraint was never the fineness of the
@@ -1487,9 +1557,10 @@ the same forty banking inputs at six samples per cloud, and scored three
 ways at the 10 percent budget: the old pair as the null for the new run,
 the new pair as the null for the old run, and the three same-day arms
 against each other as the harness check. All three comparisons flagged
-zero of forty inputs. The selection arithmetic cannot report fewer than
-ten findings at this budget, so a zero is consistent with up to nine
-genuinely drifted inputs; the measured claim is the narrow one: a month of
+zero of forty inputs. The selection arithmetic cannot certify fewer than
+ten findings at this budget, so a zero says only that fewer than ten inputs
+cleared the bar — consistent with no drift and with drift that does not
+separate; the measured claim is the narrow one: a month of
 wall-clock time on unchanged weights did not manufacture a reportable
 change in either direction, which is the case a stored, weeks-old baseline
 has to pass before it can serve as the reference. The report file under
@@ -1514,7 +1585,11 @@ than this control.
   severity setting, and at least twenty samples per cloud.
 - The sealed holdout of real regressions, not yet collected.
 - Any second model. Every cell here was driven by one model, so this section
-  describes that model, as section 4 described one judging model.
+  describes that model, as section 4 described one judging model. The same
+  gap means the motivating case of section 1, a model swap, is untested
+  here: every recorded fault changes what the system knows, not which model
+  writes, and a swap's reword-everything regime is exactly where the decoys
+  face their hardest test.
 
 Every six-sample number above traces to the nine per-cell result files,
 which carry analysis runs `20261110T030004Z` and `20261110T030005Z` at code
@@ -1544,9 +1619,11 @@ first four are the ones a reader must know before running the tool at all.
    setting, so a single broken behaviour comes back as an empty report.** The
    false-alarm estimate adds one imaginary false alarm before dividing, so
    nothing clears a 10 percent budget until ten inputs are flagged. An empty
-   report means fewer than ten inputs changed, not that none did, and the two
-   cannot be told apart. Your input set must be large enough that at least
-   ten of its inputs genuinely change when the system does.
+   report means fewer than ten inputs cleared every baseline-against-baseline
+   score at the budget — consistent with no change and with many changed
+   inputs none of which separated — and the report names the check that came
+   closest. Your input set must be large enough that at least
+   ten of its inputs genuinely change, and separate, when the system does.
 
 2. **Twenty samples from each run is the real minimum, which is sixty model
    calls for every input you test.** At ten samples the tool caught 8 percent
@@ -1592,10 +1669,12 @@ first four are the ones a reader must know before running the tool at all.
    systems. It is marked as a guess in the code. Too loose, and it admits a
    check known to perform below chance; too tight, and it contributes nothing.
 
-10. **The tool cannot tell a regression from an improvement.** Every check is
-    symmetric in the baseline and the candidate, so swapping them gives the
-    same scores. The entailment asymmetry is directional, but it measures
-    more information against less, not better against worse. Deciding which
+10. **The tool cannot tell a regression from an improvement.** Swapping
+    baseline and candidate leaves the share-of-answers and spread checks
+    unchanged, and flips the new-answers and information-direction checks
+    into their mirror readings — more new answers, more new information —
+    which name the direction of a difference, never the direction of
+    quality. Deciding which
     way a change went is a human's job, and the tool only shortlists.
 
 11. **Transfer across judging models degrades measurably, and the study is
