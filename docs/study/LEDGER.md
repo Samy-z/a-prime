@@ -960,3 +960,20 @@ purpose ended with the matrix: its final act was the fourth identical
 clean-tree pass over the nine k=6 cells (run 20261110T030004Z, committed
 9003776). From here on, re-verification of the matrix is on demand from
 the committed checkpoints, not scheduled.
+
+## STD-006 — STATUS CHANGE (dated append, 2026-12-29): Clausius is archived
+
+The web-verification pass over the paper's new Sources section located
+Clausius's repository and found it **archived and unmaintained, final
+release 0.1.3, October 2026** (github.com/beatakouchnir/clausius; the
+PyPI record agrees). The entry's reading stands — it remains the nearest
+published competitor in approach (label-free, logprob-reading,
+local-only) and it still owns its slogan — but the competitive pressure
+it represented is dormant, and the paper's Sources entry now records the
+archival alongside the citation. The original reopen clause ("gains a
+black-box mode") is now unlikely to fire from upstream; if it fires, it
+fires from a fork.
+**Evidence:** the citation-verification pass of 2026-12-29 (paper commit
+80f0598); the repository and PyPI pages as read that day.
+**Reopen if:** the project resumes maintenance or a fork ships a
+black-box mode.

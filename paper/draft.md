@@ -847,7 +847,7 @@ load balancing or provider selection, runs between 0.0004 and 16 percent, and
 the same routing bug measured below 0.0004 percent on one surface and 16
 percent on another in the same week. Sticky routing concentrates a request-
 level rate onto a subset of users: 0.8 to 16 percent of requests became about
-30 percent of users. If the harness injected every fault globally, a detector
+30 percent of one surface's users (Claude Code). If the harness injected every fault globally, a detector
 would learn that "global" means "injected", which is an artifact of the
 harness with no counterpart in production.
 
@@ -1771,7 +1771,8 @@ time, September to October 2026, and re-verified against the web on
   on 2026-09-24.
 - The month-long degradation reaching about 16 percent of requests on one
   surface, the routing fault spanning 0.0004 to 16 percent across surfaces
-  in the same week, its concentration onto about 30 percent of users, and
+  in the same week, its concentration onto about 30 percent of Claude Code
+  users, and
   the serving-stack corruption with wrong-script output: Anthropic, "A
   postmortem of three recent issues", engineering blog, 2025-09-17.
 - The sycophancy regression and its four-day rollback: OpenAI, "Sycophancy
@@ -1918,7 +1919,8 @@ Every class is injected across the blast radii that occur in production,
 which is a separate axis: a fault in a shared artifact hits everyone; a fault
 on the request path hits a uniform share of requests, or a sticky share of
 users well above the request rate — in the one measured incident, 0.8 to 16
-percent of requests concentrated onto about 30 percent of users.
+percent of requests concentrated onto about 30 percent of the affected
+surface's users (Claude Code).
 
 Each class carries a severity ladder in the frozen document, anchored on a
 measured production magnitude where one exists: prompt edits step one, two
