@@ -527,3 +527,62 @@ MTH-027 third append (the commissioning and the frozen estimator).
 roster reader defaults, the selector and block 8 ever disagree on a cell,
 the digest guard misses an orphaning its sidecar should have caught, or a
 roster reader is found consuming the trio default on a wider file.
+
+## ENG-012 — Resume after tail damage glued lines and stitched tuples across sessions; found from outside, repaired by truncation
+**Date:** 2026-12-29
+**Found by the transport test** (HANDOFF §29): the orchestrator's lead
+session truncated a finished stub checkpoint and reran — the resume
+appended onto the torn fragment (one unparseable glued line) and exited
+0; a cut after whole lines mid-tuple left the orphan sample beside its
+re-record (19 lines, 18 distinct). Reproducing it here surfaced the
+worse case the tester could not see: in the glued case the old resume
+STITCHED one tuple from two sessions — the damaged run's orphan arm
+completed by the re-record's remaining arms — a tuple whose arms never
+interleaved, the exact shape MTH-015 forbids.
+
+**The repair (0335add):** `repair_checkpoint_tail(path, arms)`, called by
+`record()` before any append. Trailing unterminated bytes plus any
+unparseable suffix form the torn region; the final maximal consecutive
+(input_id, sample_idx) run among valid lines is complete iff its arm set
+covers the roster; the cut lands at that run's start (or the torn
+region's start when the tuple is whole), truncate+fsync — truncation
+only, never a rewrite; clean tails are byte-identical no-ops; idempotent;
+roster-general (four- and five-arm tests). The guarantee, in the
+docstring, recorder.md and the transport contract: after any resume the
+file is a prefix of the damaged file cut at a tuple boundary, followed by
+append-only growth. Both reproductions are pinned failing-then-passing;
+suite 434.
+
+**The committed record is unaffected — audited, not assumed:** all
+sixteen committed checkpoints (fourteen study, one drift, one compare;
+22,409 lines) parse line-for-line with zero unparseable lines and zero
+torn tails (audit command and output with this entry's conversation,
+2026-12-29). Every historical resume landed between writes; the defect
+never reached data.
+
+**Landed with it, same commit:** the collector and the shared validator
+replace line-count monotonicity with the tuple-succession check
+(extension / resume-cut / violation; the unseen-cut sequence — 7 lines,
+then 9 with line 7 changed — pinned by test); meta sidecars carry
+`expected_samples` and `arms`; the transport contract's criteria 2 and 3
+reworded (no complete tuple is ever lost or changed; duplicates scoped to
+live tuples as load_checkpoint reads them — the all-errored re-record is
+established semantics, Appendix F's three doubled triples).
+
+**Four builder choices, accepted:** mid-file unparseable lines are warned
+about and left untouched (the guarantee licenses truncation only;
+historical files resume exactly as before); a CORRUPT or
+TUPLE-REGRESSION pull leaves the collector's last good state as the
+reference; without a meta, the final run reads as possibly-incomplete —
+conservative in the direction where divergences read as resume cuts,
+never corruption-read-as-fine; and the stub runner's meta rewrites per
+resume while run_study's sidecar stays write-once because it anchors the
+digest guard — phase 2's watcher must not expect a refreshed run_id,
+told to the tester the same day.
+
+**Evidence:** 0335add; `tests/test_tail_repair.py`,
+`tests/test_collect_succession.py`; the sixteen-file audit; the tester's
+measurements in the joint-test exchange of 2026-12-29.
+**Reopen if:** a mid-file unparseable line appears in a checkpoint
+recorded after this entry (the glue path survived somewhere), or a
+repair is ever observed removing a complete tuple.
