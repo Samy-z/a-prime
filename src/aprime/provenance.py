@@ -69,6 +69,30 @@ def _package_versions() -> dict[str, str]:
     return out
 
 
+_HOST_FIELDS: dict | None = None
+
+
+def _host_fields() -> dict:
+    """Where this run physically happened — recorded, never hashed (MTH-028).
+
+    The config hash identifies the experiment; these identify the serving
+    regime, exactly as `server_version` does in the study runner's notes.
+    Cached per process because the GPU query shells out.
+    """
+    global _HOST_FIELDS
+    if _HOST_FIELDS is None:
+        gpu = "none"
+        try:
+            out = subprocess.run(["nvidia-smi", "-L"], capture_output=True,
+                                 text=True, timeout=5)
+            if out.returncode == 0 and out.stdout.strip():
+                gpu = out.stdout.strip().splitlines()[0]
+        except (OSError, subprocess.SubprocessError):
+            pass
+        _HOST_FIELDS = {"hostname": platform.node(), "gpu": gpu}
+    return _HOST_FIELDS
+
+
 def new_run_id() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
@@ -220,6 +244,12 @@ def capture(
             stacklevel=2,
         )
 
+    # MTH-028 rule 2: host identity rides every capture, in the notes and
+    # never in the hash. Caller-supplied keys win on collision.
+    merged_notes = dict(_host_fields())
+    if notes:
+        merged_notes.update(notes)
+
     return RunProvenance(
         run_id=new_run_id(),
         config_hash=compute_config_hash(instruments, params, corpus),
@@ -233,5 +263,5 @@ def capture(
         platform=platform.platform(),
         python=sys.version.split()[0],
         packages=_package_versions(),
-        notes=notes or {},
+        notes=merged_notes,
     )

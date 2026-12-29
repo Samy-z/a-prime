@@ -38,3 +38,6 @@ logs/
 
 # The study runner's live pause flag (run_study.py --stop). Runtime state, never a commit.
 results/study/STUDY.STOP
+
+# OpenFleet transport-test artifacts: regenerable stub recordings, never study data.
+results/transport/

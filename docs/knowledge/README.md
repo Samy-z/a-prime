@@ -30,3 +30,5 @@ test existed (RDR-008).
 | `detector.md` — the composed detector, end-to-end behaviour and measured results | engine | **done** 2026-09-25 |
 | `faults.md` — fault injection, per-input activation, blast-radius regimes | bench | **done** 2026-09-25 |
 | `systems.md` — the ratified model pool and the Ollama adapter's pinning discipline | bench | **done** 2026-09-29 |
+| `remote-compute.md` — operating MTH-028: provisioning, digest-verified weights, pull-don't-push collection, vast.ai quickstart, OpenFleet as dispatch | study | **done** 2026-12-29 |
+| `transport-test-contract.md` — the a-prime x OpenFleet transport test: workload, file inventory, six acceptance criteria, two phases (HANDOFF §29 hygiene) | study | **done** 2026-12-29 |

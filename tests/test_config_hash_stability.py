@@ -111,6 +111,24 @@ def test_digest_guard_names_exactly_the_orphaning_case(tmp_path, monkeypatch):
     assert len(complaints) == 1, "only the unfinished same-config sibling counts"
 
 
+def test_host_fields_recorded_and_never_hashed(monkeypatch):
+    """MTH-028 rule 2: hostname and GPU ride the notes; the hash ignores them."""
+    import aprime.provenance as prov_mod
+
+    rs = _runner()
+    rs.configure(n=40, k=6)
+    job = rs.make_job("banking", "summary", DIGEST16, DEBERTA)
+    assert "hostname" in job.prov.notes and "gpu" in job.prov.notes
+    assert job.prov.config_hash == SUMMARY_K6
+
+    monkeypatch.setattr(prov_mod, "_HOST_FIELDS",
+                        {"hostname": "rented-box-01", "gpu": "GPU 0: X 24GB"})
+    moved = rs.make_job("banking", "summary", DIGEST16, DEBERTA)
+    assert moved.prov.notes["hostname"] == "rented-box-01"
+    assert moved.prov.config_hash == SUMMARY_K6, \
+        "a different machine must not look like a different configuration"
+
+
 def test_write_meta_is_additive_and_idempotent(tmp_path, monkeypatch):
     rs = _runner()
     monkeypatch.setattr(rs, "RUNS", tmp_path / "study")
