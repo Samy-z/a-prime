@@ -1,0 +1,4 @@
+# Shell scripts run on Linux boxes (MTH-028 provisioning). A Windows checkout
+# under core.autocrlf=true would hand them CRLF endings, and a script copied
+# from that tree to a box dies on \r. Pin them LF everywhere.
+*.sh text eol=lf
