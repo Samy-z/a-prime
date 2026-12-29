@@ -7,6 +7,14 @@ OpenFleet owns the test harness and its results, in OpenFleet's own
 repository.** If the test passes, a-prime records one line in its knowledge
 layer saying the contract held — nothing else crosses over.
 
+**Status — phase 1 HELD (2026-12-29).** The contract was exercised on two
+physical machines by the orchestrator's own harness, with a kill-and-resume
+and an injected torn write, and this repository's validator independently
+confirmed the recovered copy (720 of 720 samples, 240 complete tuples, zero
+corruption, end-state hash equal); both verdicts agreed on all six
+criteria. Phase 2 (a real model at realistic pace) is designed, not yet
+run.
+
 ## What the test establishes
 
 a-prime records long GPU/CPU jobs as **append-only checkpoints** and must be
