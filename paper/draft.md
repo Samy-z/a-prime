@@ -1796,10 +1796,11 @@ time, September to October 2026, and re-verified against the web on
   defensive parser: LinkedIn Engineering, "Musings on Building a
   Generative AI Product", April 2024.
 - The controlled retrieval-corruption study (five hundred questions, 10
-  percent corruption, no measurable downstream change): arXiv 2606.28337
-  as the dossier recorded it. At re-verification this identifier did not
-  resolve and a content search found no matching study; re-check the
-  identifier against the dossier's source before submission.
+  percent corruption, no measurable downstream change): Muthyam, "A
+  Systems-Level Analysis of Sensitivity, Robustness, and Stability in
+  Retrieval-Augmented Generation", arXiv:2606.28337 (2026) — 56 runs over
+  a 500-question subset and a 20,958-context corpus, matching the
+  dossier's record on every detail.
 - The knockoff correction: Barber and Candès, "Controlling the false
   discovery rate via knockoffs", Annals of Statistics 43(5), 2055-2085,
   2015; arXiv:1404.5609. Target-decoy competition in proteomics: Elias
