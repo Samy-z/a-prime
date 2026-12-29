@@ -1070,3 +1070,37 @@ check the temperature point requires.
 decoy behaviour, the (a') warning fires on a selecting run, or an
 e-value construction (the Ren-Barber line) is adopted for
 derandomisation and changes the selection path.
+
+## MTH-028 — The remote serving regime, frozen before any rented recording (2026-12-29)
+
+Owner go, 2026-12-29, alongside the paper-one existence declaration
+(HANDOFF §29). Four rules, frozen before any cell records off the owner's
+machine:
+
+1. **A comparison never crosses machines.** Every arm of one cell — all
+   clouds of every system in that cell's roster — records interleaved on
+   ONE host's one serving stack. This is MTH-015 applied to geography.
+   Consequence: the cell is the unit of distribution, and a
+   stored-baseline comparison (the drift shape) lives its whole life on
+   one host.
+2. **The machine is part of the recorded serving regime.** Provenance
+   gains host identity (hostname, GPU model, platform) recorded in the
+   capture notes, UNHASHED, exactly as server_version is: the config hash
+   identifies the experiment, the notes identify the regime. Committed
+   hashes must not move.
+3. **One GPU class per campaign.** All cells of one registered campaign
+   run on the same GPU class, named in that campaign's pre-registration;
+   a mid-campaign class change is a dated amendment, never a drift.
+4. **No credentials on rented or foreign hosts.** A box gets the public
+   repository and open weights only; the pinned digest is verified on
+   every host before recording (mismatch refuses, the drift-control
+   pattern); results are PULLED off the box by the owner's side, which
+   commits them — runtime-state-is-data satisfied from the trusted side.
+
+**Evidence:** the owner's go message, 2026-12-29; the enablement build
+commissioned the same day (its provisioning scripts, provenance fields
+and layer-2 docs land under this entry's rules).
+**Reopen if:** a campaign cannot source one GPU class and must mix (then
+the class field becomes a stratum, by dated amendment), or a recovered
+checkpoint ever differs from its node-side original (then the transport,
+not the recording, is the suspect).

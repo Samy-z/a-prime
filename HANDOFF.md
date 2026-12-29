@@ -1416,3 +1416,31 @@ declaration: `paper/` and `docs/reader/` grep clean of the campaign's
 names, models and ids, the paper's only judge vocabulary being its own NLI
 instrument. Stated the same day in CLAUDE.md's compare row and
 docs/compare/METHODS.md.
+
+## §29 — The paper exists; D24 opens; compute leaves the building (2026-12-29)
+
+After seven weeks away the owner took the recap assembled from commits and
+made the two standing decisions in one message. **First: the paper exists**
+within D24's meaning (§17). That opens the README front door and the venue
+question, in this order: a cold-read pass over the full draft by a reader
+with no project context (the reader seat's own constitution applied as an
+instrument — a fresh agent, deliberately not a fork, because warmth is the
+failure mode being tested), then the front-door rewrite, then repo-first
+publication with arXiv as a later step. **Second: remote compute is a go.**
+Paper two and the remaining titration points record on rented GPU boxes
+under MTH-028's frozen regime rules (one cell one host, host recorded
+unhashed, one GPU class per campaign, no credentials on foreign machines,
+results pulled by the trusted side). The owner's own orchestrator —
+OpenFleet, named here for the first time; a separate project in its own
+repository — becomes the dispatch layer once its VPN support lands, and
+the Omen demotes itself to control plane.
+
+Also opened: a joint transport test between a-prime and OpenFleet's lead
+session (Omen plus an old Radeon-only laptop), validating that a foreign
+session recovers checkpoint outputs step by step while a node records.
+The evidential hygiene mirrors §28: a-prime contributes the workload (the
+stub system — real tuple-atomic checkpoints, no model needed) and the
+acceptance contract; OpenFleet owns the harness and its results in its own
+repository. Nothing from the transport test enters a-prime's ledgers
+except, if it passes, one knowledge-doc line saying the recovery contract
+held.

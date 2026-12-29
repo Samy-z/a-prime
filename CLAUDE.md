@@ -233,8 +233,13 @@ paper is drafted in every section; section 8 and Appendix F describe the
 nine-cell k=6 matrix in the two-question shape and the four k=20 cells
 against the D25 prediction (2026-10-17), silent cells diagnosed; the abstract
 carries its result; subtitle per RDR-010. The three 2026-10-20 proposals were
-ratified 2026-11-04 (MTH-027, HANDOFF §27). Five decisions from the
-Design-R arithmetic audit (2026-11-07, Fable/Opus pair) await the owner;
-the audit's MTH-027 append lands with them. The comparator campaign is
+ratified 2026-11-04 (MTH-027, HANDOFF §27); the Design-R audit's five
+decisions were ratified and delivered 2026-11-11 (MTH-027 appends one to
+three, ENG-011: the Emery max-method selects at r>1, the recorder takes
+rosters, the engine is titration-ready). **The owner declared the paper
+exists on 2026-12-29 (HANDOFF §29):** the D24 front door, cold-read pass
+and venue question are open, and remote GPU recording is ratified under
+MTH-028 (one cell one host, host recorded, one GPU class per campaign, no
+credentials on foreign machines). The comparator campaign is
 closed: phi4-mini ratified and wired as ChatADV's default (CMP-006,
 2026-11-12); evidential boundary stated (HANDOFF §28).
