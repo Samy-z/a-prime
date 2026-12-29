@@ -1763,7 +1763,8 @@ dossier committed with the repository
 (`.agents/bench-taxonomy-research.md`), which records, for every figure, its
 primary source and an evidence grade. The entries below are the primary
 sources for the figures this paper quotes; links were recorded at assembly
-time, September to October 2026, and not re-verified at publication.
+time, September to October 2026, and re-verified against the web on
+2026-12-29, except where an entry says otherwise.
 
 - The status-page counts (25 and 93 incidents, none a quality regression):
   the history feeds of the two providers' status pages, counted by command
@@ -1774,14 +1775,16 @@ time, September to October 2026, and not re-verified at publication.
   the serving-stack corruption with wrong-script output: Anthropic, "A
   postmortem of three recent issues", engineering blog, 2025-09-17.
 - The sycophancy regression and its four-day rollback: OpenAI, "Sycophancy
-  in GPT-4o" and its follow-up, April to May 2025. The originals returned
-  an access error when the dossier was assembled, so the quotes were
-  cross-checked through two independent secondary write-ups that agree;
-  this is the one second-hand citation in the list.
+  in GPT-4o: what happened and what we're doing about it" (2025-04-29) and
+  "Expanding on what we missed with sycophancy" (2025-05-02). The originals
+  returned an access error when the dossier was assembled, so the quotes
+  were cross-checked through two independent secondary write-ups that
+  agree; at re-verification both originals resolved.
 - The city chatbot wrong for about five months: The Markup and THE CITY,
   "NYC's AI chatbot tells businesses to break the law", 2024-03-29.
 - The airline chatbot and the tribunal, about fifteen months: Moffatt v.
-  Air Canada, British Columbia Civil Resolution Tribunal, February 2024.
+  Air Canada, 2024 BCCRT 149, British Columbia Civil Resolution Tribunal,
+  decided 2024-02-14.
 - The 474 agents silently broken for about ten months by one tool rename:
   LibreChat issue 16242, with the count from the issue's own database
   query.
@@ -1789,31 +1792,49 @@ time, September to October 2026, and not re-verified at publication.
   flagship deployment's published system-prompt repository, commit history
   counted by command.
 - Schema errors at about 10 percent cut to about 0.01 percent by a
-  defensive parser: LinkedIn Engineering, "Musings on building a
-  generative AI product", 2024.
+  defensive parser: LinkedIn Engineering, "Musings on Building a
+  Generative AI Product", April 2024.
 - The controlled retrieval-corruption study (five hundred questions, 10
-  percent corruption, no measurable downstream change): arXiv 2606.28337.
+  percent corruption, no measurable downstream change): arXiv 2606.28337
+  as the dossier recorded it. At re-verification this identifier did not
+  resolve and a content search found no matching study; re-check the
+  identifier against the dossier's source before submission.
 - The knockoff correction: Barber and Candès, "Controlling the false
-  discovery rate via knockoffs", Annals of Statistics, 2015. Target-decoy
-  competition in proteomics: Elias and Gygi, Nature Methods, 2007.
+  discovery rate via knockoffs", Annals of Statistics 43(5), 2055-2085,
+  2015; arXiv:1404.5609. Target-decoy competition in proteomics: Elias
+  and Gygi, "Target-decoy search strategy for increased confidence in
+  large-scale protein identifications by mass spectrometry", Nature
+  Methods 4(3), 207-214, 2007.
 - Daikon: Ernst, Cockrell, Griswold and Notkin, "Dynamically discovering
-  likely program invariants", ICSE 1999 and TSE 2001.
-- CheckList: Ribeiro, Wu, Guestrin and Singh, ACL 2020. Inspect: the UK AI
-  Safety Institute's evaluation framework. Giskard and Arize Phoenix:
-  vendor documentation, checked directly per the survey note in the
-  findings log.
+  likely program invariants to support program evolution", ICSE 1999 and
+  IEEE Transactions on Software Engineering 27(2), 99-123, 2001.
+- CheckList: Ribeiro, Wu, Guestrin and Singh, "Beyond Accuracy:
+  Behavioral Testing of NLP Models with CheckList", ACL 2020;
+  arXiv:2005.04118. Inspect: the evaluation framework of the UK AI
+  Security Institute (the AI Safety Institute until February 2025;
+  Inspect released May 2024). Giskard and Arize Phoenix: vendor
+  documentation, checked directly per the survey note in the findings
+  log.
 - The bidirectional-entailment equivalence test of section 4's clustering:
-  the semantic-entropy line of work (Kuhn, Gal and Farquhar, and
+  the semantic-entropy line of work (Kuhn, Gal and Farquhar, "Semantic
+  Uncertainty: Linguistic Invariances for Uncertainty Estimation in
+  Natural Language Generation", ICLR 2023, arXiv:2302.09664, and
   successors).
-- Named in section 2 but not recoverable to a full citation from the
-  project's own records, and flagged here rather than guessed at: the 2025
-  survey that catalogued 191 metamorphic relations and ran about 560,000
-  tests; the 2026 hallucination-detection paper whose cross-domain
-  threshold transfer proved to be driven by class frequency; and Clausius,
-  described from its own documentation at survey time. Each is recorded in
-  the findings log with its claim and date; completing these three
-  citations is an open task, noted here so the reader is not left to
-  assume they were checked.
+- Three citations named in section 2 were flagged at assembly as not
+  recoverable from the project's own records, and were completed at
+  re-verification (2026-12-29). The metamorphic catalogue is Cho, Ruberto
+  and Terragni, "Metamorphic Testing of Large Language Models for Natural
+  Language Processing", ICSME 2025, arXiv:2511.02108 — its 191 catalogued
+  relations and roughly 560,000 executed tests both match the findings
+  log's record exactly. The threshold-transfer paper is the HalluScan
+  benchmark, arXiv:2605.02443 (2026), identified by matching the recorded
+  claim (cross-domain thresholds fail under an order-of-magnitude spread
+  in hallucination base rates); it merits a full-text check before
+  submission, as the match was made on the abstract and reported figures.
+  Clausius is github.com/beatakouchnir/clausius, matching the findings
+  log's description (label-free, logprob-reading, local deployments
+  only); at re-verification it had been archived unmaintained, final
+  release 0.1.3, October 2026 — after the survey that recorded it.
 
 ---
 
