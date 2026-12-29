@@ -3,11 +3,6 @@
 *Certifying behaviour change from outputs alone, with false-discovery
 control borrowed from proteomics*
 
-*Draft in progress. Every section is drafted; section 8 reports the
-six-sample matrix and the twenty-sample rows, and the abstract carries its
-result; appendices A to F; `docs/reader/paper-outline.md` maps each claim to
-its backing.*
-
 ## Abstract
 
 When the model behind a feature is swapped, re-prompted or re-indexed,
@@ -50,8 +45,6 @@ than ten changed and not that nothing did. And every figure describes one
 judging model: a second model of the same kind reproduced the direction of
 every finding and none of the magnitudes, with gaps of up to 47 points.
 Nothing here has yet run against a production system.
-
----
 
 ---
 
@@ -98,10 +91,6 @@ query; and an airline's chatbot gave a customer wrong refund policy that took
 fifteen months and a tribunal to surface. Not one of these was caught by the
 operator's own automated evaluation. Every one was found by a person noticing,
 or by somebody running a ground-truth probe.
-
-[Verify before submission: the sycophancy post-mortem is cited through two
-secondary sources because the originals returned an access error; the quotes
-agree across both.]
 
 ### What the incident record also tells us
 
@@ -165,9 +154,10 @@ published sensitivity figures. It is further along than we are on the
 evidence. Two things leave room beside it. It reads the model's internal token
 probabilities, so it works only with models you host yourself and cannot be
 pointed at a commercial API, where most deployments live; and its own
-documentation says its null must be re-measured on each new stack. a-prime
-reads only the text that comes out, which is slower and less informative and
-works anywhere.
+documentation says its null must be re-measured on each new stack. a-prime —
+the tool this paper describes; the name is the method, run the baseline
+twice and let baseline-prime calibrate the comparison — reads only the text
+that comes out, which is slower and less informative and works anywhere.
 
 Two things appear not to exist. No tool we found infers rules about a
 system's output from the baseline's own output distribution; everything
@@ -291,7 +281,9 @@ that then clear every decoy. The set must satisfy
 
     n  ≥  (1 / q) / (a · s)
 
-A worked case from the first run against a real system: thirty inputs, four
+A worked case from the first run against a real system — the development
+system of section 6, a retrieval assistant for a video game with an
+authored knowledge base: thirty inputs, four
 samples per cloud, a stale-data fault that fired on fifteen of the thirty.
 Two different checks each put nine inputs above every decoy and a third put
 eight, with no decoy above the cut in any of them, which is as clean a
@@ -362,6 +354,17 @@ inside the held-out validation described in section 7 is exactly what would
 make the result untrustworthy. The report names which check fired on each
 input, and the reader decides.
 
+For the record, the full roster. Six checks ship: the **share-of-answers**
+check (how much of the mix over distinct answers moved), the **new-answers**
+check (how much of the candidate's output falls on answers the baseline
+never gave), the **spread** check (how widely a cloud's samples spread
+across its answers), the **contradiction** check and the
+**information-direction** check (both asked of the judging model of section
+4, where the latter is introduced as entailment asymmetry), and the
+**embedding** check, which ships switched off behind the gate section 4
+describes. The structural rules of section 5 report beside them and are the
+one part of the report not subject to the floor above.
+
 ---
 
 ## 4. What each check sees, and what it misses
@@ -428,8 +431,9 @@ with similar meaning sit close together. Comparing the distance between two
 outputs is the obvious check, and it was the first design's primary one.
 
 Measured across three embedding models from three different families, the
-ranking score was 0.39, 0.44 and 0.53: at or below a coin flip, in all three.
-The failures are on the changes that matter most. On a changed number, a
+ranking score was 0.39, 0.44 and 0.53: two below a coin flip, the third
+sitting at one, its per-kind scores running from 0.21 to 0.58 on the four
+kinds read next. The failures are on the changes that matter most. On a changed number, a
 changed date, an inserted negation or a changed quantifier, the detection rate
 is 0 to 2 percent for all three models. Only a swapped name clears the noise,
 at 34 to 56 percent, and a deleted condition at 6 to 31 percent, the latter
@@ -464,7 +468,8 @@ names, changed numbers, changed dates and inserted negations, 63 of 64 flipped
 decisions, 57 of 64 changed quantifiers and 53 of 64 changed units. It holds
 across the four output shapes and the four subject areas: the detection rate
 over all seven kinds ranges from 96 to 98 percent per subject area, on 112
-pairs each. That stability across subject matter is the first evidence bearing
+pairs each (figures under the first-recorded rule; Appendix A names the two
+kinds the map's rule moves by a few pairs). That stability across subject matter is the first evidence bearing
 on this paper's question, and on its own it settles nothing, because it covers
 one judging model, one kind of system and four subjects.
 
@@ -477,12 +482,14 @@ says less, and asked "do these contradict?", the model answers truthfully: no.
 
 Asking a different question of the same model fixes it. Instead of
 contradiction, measure the asymmetry in entailment: how much more the old
-output implies the new one than the reverse. That is one number with two
+output implies the new one than the reverse (the report and section 8 call
+this the information-direction check). That is one number with two
 readings, one at each end.
 
 Read at its upper end, where the old output implies the new one far more
 than the reverse, it catches a deletion. That reading catches 59 of 64
-deleted conditions on raw text and 63 of 64 once text is normalised, and it
+deleted conditions on raw text and 63 of 64 once text is normalised,
+presentation stripped before judging (two subsections below), and it
 fires on 0 to 5 percent of every other breaking kind.
 
 Read at its lower end, where the new output implies the old one far more
@@ -559,6 +566,27 @@ The second model does catch 18 of 64 deleted conditions through contradiction,
 where the first catches none. An earlier version of this work had generalised
 one model's zero into a property of the technique. It is a property of that
 model.
+
+### From samples to answers: the clustering the mix checks stand on
+
+Two of section 8's checks, share-of-answers and new-answers, read a
+partition of samples into answers, so the rule that builds the partition
+belongs here with the other instruments. For one input, the samples of the
+two clouds being compared are pooled, presentation is stripped by the same
+normalisation as above, and only the distinct strings that remain go on.
+Two outputs count as the same answer when each entails the other — the
+bidirectional test the semantic-entropy line of work uses — judged by the
+same model as the contradiction check at a fixed probability cut of 0.7,
+chosen on the hand-built pairs before any system existed and recorded with
+its reasoning in the project's findings log. That relation is not
+transitive: A can match B and B match C while A and C do not, so the
+partition depends on the order in which strings are considered. The order
+is therefore fixed, most frequent string first, and each new string is
+compared to one representative per existing answer rather than to every
+member, which keeps the judging cost linear in the number of answers. The
+partition inherits the judging model's limits: what counts as "the same
+answer" is that model's opinion at that cut, and the second judging model
+would draw a different partition, which is one more face of limit 3.
 
 ### Below these sizes, nothing fired
 
@@ -677,8 +705,9 @@ given at the top of this section: a corrupted output means the same thing.
 There the rules are the only cover for a whole class of fault.
 
 A rule describes the system as a whole, not one input, so it is not subject
-to the ten-input floor of section 3. On the first run against a real system,
-where that floor suppressed every meaning check, the rules were the one part
+to the ten-input floor of section 3. On that same first run against the
+development system,
+where the floor suppressed every meaning check, the rules were the one part
 of the report that could say anything: eight rules were inferred, all eight
 held on both baseline runs, and the candidate broke two of them, a word-count
 range on 2 of 120 outputs and a line-count range once. That is a small number
@@ -802,7 +831,8 @@ least one documented production incident behind them: a model swap, a prompt
 regression, a change to the tool surface, provider drift, a stale or corrupted
 knowledge base, cache contamination, serving-stack corruption at a fixed model
 version, sticky routing, and persona drift. Five more have a documented
-mechanism and no incident with a measured blast radius: input truncation,
+mechanism and no incident with a measured blast radius, the share of
+requests a fault touches: input truncation,
 retrieval degradation, output truncation, refusal drift, and a mismatch in how
 the prompt is serialised to tokens. That grading is carried into the results
 rather than smoothed over. One class the original design listed, a change in
@@ -851,7 +881,8 @@ check could learn to spot us rather than the fault. The second degrades what
 the system's tools return, serving older rows of the right record, or
 well-formed rows of the wrong one, and lets the model write a different answer
 itself. The third edits the lines of the system prompt, on the one-to-three-
-line ladder above, and again lets the model write. Outputs from the second and
+line scale of real production edits measured above, which is the frozen
+taxonomy's severity ladder for prompt edits, and again lets the model write. Outputs from the second and
 third carry only the model's own fingerprints, which is what a real regression
 looks like.
 
@@ -865,7 +896,7 @@ regressions is reported as a lower bound.
 
 ### Keeping the detector away from the answers
 
-The seat that tunes the detector must not be the seat that seeds the faults,
+The role that tunes the detector must not be the role that seeds the faults,
 or the detector will learn the seeds. In this project the guarantee is the
 commit history rather than a promise: every threshold in the detector, the
 clustering cut, the choice of checks, the false-discovery machinery, was fitted
@@ -965,7 +996,8 @@ half across the row.] Three things keep that
 tractable: calls for one input are grouped so a server with prompt caching
 pays the shared prefix once per input rather than once per call, which on the
 measured hardware is the difference between weeks and hours; runs checkpoint
-after every triple of calls and resume where they stopped, so a long run can
+after every triple of calls, the three calls for one input and one sample,
+and resume where they stopped, so a long run can
 be paused from another terminal and does not have to finish in one sitting;
 and a run whose model server has died is stopped within seconds rather than
 recorded as complete, which happened once and produced a checkpoint that
@@ -996,11 +1028,12 @@ samples per cloud, was then recorded for the summary row and for one JSON
 cell; it is the test of the first finding's calibration and of the second
 finding, and its outcome is reported where each prediction was written down.
 Everything here comes from the per-cell result files, nine for the
-six-sample cells and four for the twenty-sample cells, each carrying its run
+six-sample cells and five for the twenty-sample cells, each carrying its run
 identifier, configuration hash and the code revision that produced it. The
-six-sample cells have been analysed three times, the last on 17 October
-after a correction to how the estimator counts tied scores, and every pass
-flagged the same inputs in every cell.
+six-sample cells have been analysed four times, the second after a
+correction to how the estimator counts tied scores and the last on 10
+November on a tree with nothing uncommitted, and every pass flagged the
+same inputs in every cell.
 
 ### What explains the matrix
 
@@ -1091,7 +1124,10 @@ none of which errored, every input labelled. These are independent
 recordings with their own draws, so the fault touched different inputs in
 them, 19, 15 and 22 in the summary cells against 17, 14 and 21 at six
 samples, and 21 of 40 in banking extraction. They are reported beside the
-six-sample cells, as rows, and never pooled with them.
+six-sample cells, as rows, and never pooled with them. A fifth
+twenty-sample cell, the banking agent, followed on 8 November; the agent
+paragraphs below read it, and its 19 errored calls of 2,400 are noted in
+Appendix F.
 
 Two things to hold in mind while reading the numbers. Six samples per cloud
 is below the twenty that section 3 calls the working minimum; the line above
@@ -1261,7 +1297,11 @@ baseline run at the greatest possible distance from the first on 22, 17 and
 share no answer on about half the inputs, and a threshold has nothing left to
 separate. So whatever resolution the shipped detector has in the agent cells
 comes from the judging model's merging, and the diagnosis above shows how
-little that merging restored: four separated inputs per cell at best.
+little that merging restored: four separated inputs per cell at best. (The
+distinct-string denominators run above the 720 calls of a cell because
+every input is clustered twice, once for baseline against candidate and
+once for baseline against second baseline, so the baseline arm's samples
+count in both and a cell's ceiling is 960 less its errored calls.)
 
 The decision itself moves about as much on its own as the fault moves it. An
 agent cell's output is meant to be a decision, approve, decline or escalate,
@@ -1389,9 +1429,10 @@ budget; at twenty it caught every one of its 21 touched inputs and flagged
 nothing else. That is the
 confirmatory arm of the post-hoc finding in the opening, and it confirms it
 for one format in one domain: the silence was the price of six samples, and
-twenty paid it. It says nothing about the agent format, where no
-twenty-sample cell exists and the paragraph above says why the answer may
-differ.
+twenty paid it. It did not extend to the agent format: the agent cell
+recorded at twenty samples stayed silent, and the agent paragraphs above
+measure why — there the binding constraint was never the fineness of the
+grid.
 
 The twenty-sample cells are separate recordings with their own draws, so
 the fault touched different inputs in them, and the two sets of numbers are
@@ -1406,7 +1447,11 @@ both. The contradiction check flagged 10, all in one cell, and the
 information-direction check flagged none. In the four twenty-sample cells
 the same two checks carried it again, 75 and 63 flags, and the contradiction
 check flagged 21 across two summary cells. The embedding check was switched
-off, as it is in the shipped configuration without an embedding model.
+off, as it is in the shipped configuration without an embedding model. The
+structural rules of section 5 did not run in these cells at all: the cell
+analyses score the six checks above, and the rules' evidence remains the
+synthetic sweep and the first live run of section 5. Their absence here is
+an omission of scope, not a silent zero.
 
 A reader of section 4 will notice that the judging-model checks carried the
 load there and the two checks that read the mix of answers carried it here. The two measurements
@@ -1424,11 +1469,39 @@ them. The information-direction check flagging nothing is expected: a stale
 fact substitutes one value for another and neither adds nor removes content,
 which is the same reading the first end-to-end run gave.
 
+### A negative control across time
+
+One more recording belongs with these results because it is a measurement,
+not a design. The use the introduction opens on, a model changed under you,
+compares today's run with a baseline recorded weeks earlier, so the
+no-change case has to be shown first: a stored baseline of an unchanged
+system must not make the detector invent drift. The control ran in the
+banking summary configuration, the one this section shows detecting at six
+samples (15 of 17 touched inputs caught), so a zero from it is a zero from
+an instrument demonstrated able to fire; at six samples the JSON and agent
+configurations could not certify a real fault, and a zero from them would
+have said nothing. A locally served model whose weights provably did not
+change — the serving digest is checked against the first recording's, and
+the run aborts on a mismatch — was recorded twice, 33.6 days apart, over
+the same forty banking inputs at six samples per cloud, and scored three
+ways at the 10 percent budget: the old pair as the null for the new run,
+the new pair as the null for the old run, and the three same-day arms
+against each other as the harness check. All three comparisons flagged
+zero of forty inputs. The selection arithmetic cannot report fewer than
+ten findings at this budget, so a zero is consistent with up to nine
+genuinely drifted inputs; the measured claim is the narrow one: a month of
+wall-clock time on unchanged weights did not manufacture a reportable
+change in either direction, which is the case a stored, weeks-old baseline
+has to pass before it can serve as the reference. The report file under
+`results/drift` carries the run identifier and configuration hash.
+Detection of an actual hosted-model change remains unmeasured: the digest
+check turns the day the weights move into a positive observation rather
+than this control.
+
 ### What is missing
 
-- Any agent cell at twenty samples per cloud, the one point of the format
-  reading left unmeasured. The expectation for one is in the agent
-  paragraph, bracketed.
+- The structural rules of section 5 on the nine cells; nothing in this
+  section exercises them.
 - The logistics and hospitality JSON cells at twenty samples, which would say
   whether banking's full recovery belongs to the row or to the cell.
 - Leave-one-system-out and leave-one-fault-out numbers. With one fault class
@@ -1444,17 +1517,20 @@ which is the same reading the first end-to-end run gave.
   describes that model, as section 4 described one judging model.
 
 Every six-sample number above traces to the nine per-cell result files,
-which carry analysis runs `20261017T012750Z` and `20261017T012751Z` at code
-revision `1d50fee`, the third analysis of the same recordings and the third
-to flag the same inputs in every cell; every twenty-sample number to the
-four per-cell files, runs `20261016T195710Z`, `20261016T195711Z` and
-`20261016T200035Z` at the same revision; and all of them to the
-configuration hashes listed in Appendix F. Each of those passes recorded a
-working tree that differed from the revision; what differed is not
-recorded, and the code under the source, script and test directories is
-identical between that revision and the commit that holds the files. The per-cell files are the record;
+which carry analysis runs `20261110T030004Z` and `20261110T030005Z` at code
+revision `05eebae` with nothing uncommitted, the fourth analysis of the
+same recordings; all four passes, from the night pass of 15 October through
+the tied-score correction, flagged the same inputs in every cell. The
+October twenty-sample numbers trace to their four files, runs
+`20261016T195710Z`, `20261016T195711Z` and `20261016T200035Z` at revision
+`1d50fee`, and the twenty-sample agent cell to its file, run
+`20261108T051631Z` at `d6d6462`; those passes each recorded a working tree
+that held the night's own result files uncommitted, and the code under the
+source, script and test directories is identical between each revision and
+the commit that holds the files. All of them trace to the configuration
+hashes listed in Appendix F. The per-cell files are the record;
 the matrix file beside them is a view of whichever configuration was
-analysed last. The decision-level numbers trace to the three files Appendix
+analysed last. The decision-level numbers trace to the four files Appendix
 F names beside the agent cells.
 
 ---
@@ -1485,7 +1561,8 @@ first four are the ones a reader must know before running the tool at all.
 
 4. **Nothing here has run against a production system.** Every figure comes
    from a synthetic system whose correct answers we control, from hand-built
-   text pairs, from one real system on which the first run fell under the
+   text pairs, from the development system (the video-game retrieval
+   assistant) on which the first run fell under the
    ten-input floor, or from the nine bench systems of section 6, whose
    knowledge we wrote and which one locally served model drove. This is
    research in progress, not a tool with a track record.
@@ -1531,8 +1608,10 @@ first four are the ones a reader must know before running the tool at all.
     3-fold. A threshold set per output shape has little to hold on to there,
     and the format obeys its own instruction on 4 of 12 attempts.
 
-13. **Recall on prompt regressions is a lower bound.** For five of the six
-    injected prompt edits, an input counts as affected whenever the edited
+13. **Recall on prompt regressions, when they run, will be a lower bound.**
+    The harness defines six prompt edits; none has yet driven a recorded
+    cell (section 8's one fault is the stale knowledge base). For five of
+    the six, an input counts as affected whenever the edited
     prompt was sent and the model answered, whether or not the edit changed
     the answer. Inputs the model answered unchanged are scored as misses.
     Wrong-row retrieval faults draw their rows from the same domain; a
@@ -1590,30 +1669,16 @@ is a more useful answer than a finding it cannot stand behind.
 ## 11. Extensions, in one sentence each
 
 Each of these is constructed or derived rather than measured, and is stated
-in that register; the one measured piece, the first extension's negative
-control, is quoted with its numbers.
+in that register; where one has a measured piece, section 8 reports it.
 
 The same statistic pointed at time rather than at a candidate detects whether
 a hosted model has changed under you: record a baseline now, record it again
 later, and score each period's run against the other period's own
-baseline-versus-baseline spread. The negative control for that regime has now
-run: a locally served model whose weights provably did not change (the
-serving digest is checked against the first recording's, and the run aborts
-on a mismatch) was recorded twice, 33.6 days apart, over the same forty
-banking inputs at six samples per cloud, and scored three ways at the 10
-percent budget — the old pair as the null for the new run, the new pair as
-the null for the old run, and the three same-day arms against each other as
-the harness check. All three comparisons flagged zero of forty inputs. The
-selector cannot report fewer than ten findings at this budget, so a zero is
-consistent with up to nine genuinely drifted inputs; the measured claim is
-the narrow one: a month of wall-clock time on unchanged weights did not
-manufacture a reportable change in either direction, which is the no-change
-case a stored, weeks-old baseline has to pass before it can serve as the
-reference. The report file under `results/drift` carries the run identifier
-and configuration hash. Detection of an actual hosted-model change remains
-unmeasured — the digest guard turns the day the weights move into a positive
-observation rather than this control — so the extension itself stays an
-extension; only its negative control is a result.
+baseline-versus-baseline spread. Its negative control has run and is
+reported at the end of section 8, zero of forty flagged three ways across a
+33.6-day gap on unchanged weights, so what stays an extension is only the
+positive case: a weight change caught live, which the digest check converts
+into its own observation the day it happens.
 
 A hosted model as a system under test is one adapter behind the existing
 boundary, and it was deferred on cost rather than on principle; the one real
@@ -1624,7 +1689,7 @@ the three calls for one input close in time to bound that exposure.
 The judging model is the dominant cost of the detector, and the cost line now
 counts every clustering it is asked for, which is the evidence for or against
 distilling it into something cheaper; the nine-cell matrix put detection at
-22 to 80 seconds per cell against hours of recording, so that cost does not
+23 to 93 seconds per cell against hours of recording, so that cost does not
 yet bind and distillation stays deferred. Fine-tuning anything before that
 point was considered and cut.
 
@@ -1678,7 +1743,7 @@ quoted. The test suite runs in seconds without any model download and
 includes the checks that the repository's own self-description is current:
 that every status row in its index names a file that exists, that the
 worked example in its README is what the demo prints, and that the blind-spot
-map reproduces the numbers the ledger records.
+map reproduces the numbers the findings log records.
 
 **To reproduce.** The probe suite, the blind-spot map and the synthetic
 validation of the false-discovery guarantee run from the committed result
@@ -1688,6 +1753,67 @@ reruns from the committed recordings with the judging model alone, and the
 agent decision figures with no model at all. The repository documents what
 travels with it and what does not, and the recorder resumes a run from its
 checkpoint on any machine that can reach the model server.
+
+---
+
+## Sources
+
+The incident evidence behind sections 1, 5 and 6 was assembled into a graded
+dossier committed with the repository
+(`.agents/bench-taxonomy-research.md`), which records, for every figure, its
+primary source and an evidence grade. The entries below are the primary
+sources for the figures this paper quotes; links were recorded at assembly
+time, September to October 2026, and not re-verified at publication.
+
+- The status-page counts (25 and 93 incidents, none a quality regression):
+  the history feeds of the two providers' status pages, counted by command
+  on 2026-09-24.
+- The month-long degradation reaching about 16 percent of requests on one
+  surface, the routing fault spanning 0.0004 to 16 percent across surfaces
+  in the same week, its concentration onto about 30 percent of users, and
+  the serving-stack corruption with wrong-script output: Anthropic, "A
+  postmortem of three recent issues", engineering blog, 2025-09-17.
+- The sycophancy regression and its four-day rollback: OpenAI, "Sycophancy
+  in GPT-4o" and its follow-up, April to May 2025. The originals returned
+  an access error when the dossier was assembled, so the quotes were
+  cross-checked through two independent secondary write-ups that agree;
+  this is the one second-hand citation in the list.
+- The city chatbot wrong for about five months: The Markup and THE CITY,
+  "NYC's AI chatbot tells businesses to break the law", 2024-03-29.
+- The airline chatbot and the tribunal, about fifteen months: Moffatt v.
+  Air Canada, British Columbia Civil Resolution Tribunal, February 2024.
+- The 474 agents silently broken for about ten months by one tool rename:
+  LibreChat issue 16242, with the count from the issue's own database
+  query.
+- Production prompt edits of one to three lines across fourteen commits: a
+  flagship deployment's published system-prompt repository, commit history
+  counted by command.
+- Schema errors at about 10 percent cut to about 0.01 percent by a
+  defensive parser: LinkedIn Engineering, "Musings on building a
+  generative AI product", 2024.
+- The controlled retrieval-corruption study (five hundred questions, 10
+  percent corruption, no measurable downstream change): arXiv 2606.28337.
+- The knockoff correction: Barber and Candès, "Controlling the false
+  discovery rate via knockoffs", Annals of Statistics, 2015. Target-decoy
+  competition in proteomics: Elias and Gygi, Nature Methods, 2007.
+- Daikon: Ernst, Cockrell, Griswold and Notkin, "Dynamically discovering
+  likely program invariants", ICSE 1999 and TSE 2001.
+- CheckList: Ribeiro, Wu, Guestrin and Singh, ACL 2020. Inspect: the UK AI
+  Safety Institute's evaluation framework. Giskard and Arize Phoenix:
+  vendor documentation, checked directly per the survey note in the
+  findings log.
+- The bidirectional-entailment equivalence test of section 4's clustering:
+  the semantic-entropy line of work (Kuhn, Gal and Farquhar, and
+  successors).
+- Named in section 2 but not recoverable to a full citation from the
+  project's own records, and flagged here rather than guessed at: the 2025
+  survey that catalogued 191 metamorphic relations and ran about 560,000
+  tests; the 2026 hallucination-detection paper whose cross-domain
+  threshold transfer proved to be driven by class frequency; and Clausius,
+  described from its own documentation at survey time. Each is recorded in
+  the findings log with its claim and date; completing these three
+  citations is an open task, noted here so the reader is not left to
+  assume they were checked.
 
 ---
 
@@ -1729,8 +1855,9 @@ Every cell that moved by at least one pair, as counts out of 64:
 
 Nothing else moved. No direction changed, no ordering between the two judging
 models changed, and no conclusion drawn from them changed. The largest move is
-four pairs. The ranking scores quoted in section 4 for the embedding models
-are the first-recorded ones; they are not on the map and have not been
+four pairs. The ranking scores quoted in section 4 for the embedding models,
+and the per-shape and per-subject-area stability figures, are the
+first-recorded ones; none of these is on the map and none has been
 recomputed under the new preserving set.
 
 ## Appendix B. The fault taxonomy
@@ -1769,7 +1896,18 @@ recorded as deferred, not rejected.
 Every class is injected across the blast radii that occur in production,
 which is a separate axis: a fault in a shared artifact hits everyone; a fault
 on the request path hits a uniform share of requests, or a sticky share of
-users at roughly twenty times the request rate.
+users well above the request rate — in the one measured incident, 0.8 to 16
+percent of requests concentrated onto about 30 percent of users.
+
+Each class carries a severity ladder in the frozen document, anchored on a
+measured production magnitude where one exists: prompt edits step one, two
+and three lines, the measured size of real edits; tool-surface faults step
+through shares of tool-requiring requests; retrieval corruption steps
+through the levels of the controlled five-hundred-question study, whose
+finding that 10 percent corruption produced no downstream change anchors
+the bottom. The one fault section 8 records, the stale knowledge base, is
+close to all-or-nothing per input, which is why the severity sweep is
+listed among section 8's missing pieces.
 
 ## Appendix C. How the probe pairs are built and checked
 
@@ -1810,7 +1948,9 @@ pair needs such a test before any number derived from it is read.
 
 The report below is what the tool prints on the worked example that ships
 with the code, a synthetic system of three hundred inputs of which thirty
-really changed, twelve samples per cloud, budget 0.10. Each block is followed
+really changed, twelve samples per cloud (the demo trades the working
+minimum of twenty for a fast run; nothing in it is a measured claim),
+budget 0.10. Each block is followed
 by what it means.
 
 ```
@@ -1934,13 +2074,13 @@ example is printed" and "the program prints it".
 Model `granite4.2:8b`, digest `f586c02fdecdf151`. The nine six-sample cells
 have been analysed four times: on the night of 15 to 16 October 2026, again
 on 16 October after the estimator's handling of tied scores was corrected,
-again on 17 October after the twenty-sample chain had overwritten the
+again on 17 October after the twenty-sample recordings had overwritten the
 matrix file, and once more by a scheduled pass on 10 November, the first on
 a tree with nothing uncommitted; every pass flagged the same inputs in
 every cell, and the table and the per-cell files carry the last. The first four twenty-sample cells
 were analysed once, on the evening of 16 October, by the corrected
 estimator; the fifth, the banking agent cell, once on 8 November 2026 by
-the same estimator. Every input in those four is labelled; in the three that were paused and
+the same estimator. Every input in those four October cells is labelled; in the three that were paused and
 resumed, the input in flight at the pause carries labels for 14, 11 and 15
 of its twenty samples, which changes nothing reported here because an input
 counts as touched when any sample was. Recording time, summed over the calls
@@ -1957,7 +2097,7 @@ resumed. No sample in any other cell was an errored call. The two cells resumed 
 fix lost the fired-or-not labels of their earlier sessions to the bug described
 in section 8; the fix is in the code that recorded every cell after them, and
 the banking extraction row has since been superseded by the twenty-sample
-recording in the table's last row, which carries every label. A
+banking extraction recording above, which carries every label. A
 diagnosis file holds, for every check, the best cut the estimator could make,
 the counts of inputs and decoys above it, and the full sorted target and decoy
 scores, with the judging model's pinned revision inside and the recording's
@@ -1974,10 +2114,3 @@ baseline, the majority-decision changes, and the exact-match reading of the
 share-of-answers, new-answers and spread checks. Detection time is for the analysis of one recorded
 cell with the judging model loaded; recording took hours per cell and is where
 almost all the time goes, as section 7 says.
-
----
-
-*Section 8 reports the six-sample matrix, its silent cells diagnosed, and
-the four twenty-sample cells against the prediction written down before
-they ran; the abstract carries its result. One bracket remains: the agent
-format at twenty samples per cloud.*
