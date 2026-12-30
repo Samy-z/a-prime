@@ -140,3 +140,28 @@ def test_a_partial_retry_behind_an_all_error_set_is_not_stable():
     # the k=6 banking-agent checkpoint holds three such).
     assert jsonl_tuple_view(repaired, TRIO)["stable_bytes"] == len(repaired)
     assert jsonl_tuple_view(repaired, TRIO)["final_run"] is None
+
+
+def test_sessions_disambiguate_a_legacy_stray_from_a_partial_tail():
+    """The pull side mirrors the repair's end-anchored rule: when lines
+    carry sessions, a whole same-session final set settles the run even
+    with an old stray line inside it (nothing to re-record, nothing for a
+    publisher to stop over); a mixed-session tail stays unsettled."""
+    def sline(iid, idx, arm, ses, salt=""):
+        return (json.dumps({"input_id": iid, "sample_idx": idx, "arm": arm,
+                            "output": "x" + salt, "session": ses})
+                + "\n").encode()
+
+    def sset(iid, idx, ses, salt=""):
+        return b"".join(sline(iid, idx, arm, ses, salt) for arm in TRIO)
+
+    legacy = (sset("i0", 0, 0) + sset("i1", 0, 0, salt="err")
+              + sline("i1", 0, "A", 1, salt="stray") + sset("i1", 0, 2))
+    view = jsonl_tuple_view(legacy, TRIO)
+    assert view["stable_bytes"] == len(legacy)
+    assert view["final_run"] is None
+
+    tail_mixed = sset("i0", 0, 0) + sset("i1", 0, 0) + sline("i1", 0, "A", 1)
+    view = jsonl_tuple_view(tail_mixed, TRIO)
+    assert view["stable_bytes"] == len(sset("i0", 0, 0) + sset("i1", 0, 0))
+    assert view["final_run"]["lines"] == 1

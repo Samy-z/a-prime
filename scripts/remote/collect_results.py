@@ -124,7 +124,7 @@ def jsonl_tuple_view(data: bytes, arms: list[str] | None = None) -> dict:
     safe direction (more divergences read as resume cuts, none as silent
     corruption misread as fine).
     """
-    entries: list[tuple[int, int, tuple, str]] = []
+    entries: list[tuple] = []
     pos = 0
     while True:
         nl = data.find(b"\n", pos)
@@ -136,7 +136,7 @@ def jsonl_tuple_view(data: bytes, arms: list[str] | None = None) -> dict:
                 row = json.loads(line.decode("utf-8"))
                 entries.append((pos, nl + 1,
                                 (row["input_id"], row["sample_idx"]),
-                                row["arm"]))
+                                row["arm"], row.get("session")))
             except (ValueError, TypeError, KeyError, UnicodeDecodeError):
                 break  # validate_jsonl owns corruption verdicts; stop here
         pos = nl + 1
@@ -154,15 +154,28 @@ def jsonl_tuple_view(data: bytes, arms: list[str] | None = None) -> dict:
         roster = set(arms) if arms is not None else None
         keep = 0
         if roster:
+            # The same walk as repair_checkpoint_tail, so both sides draw one
+            # boundary: end-anchored on same-session covering sets when every
+            # line carries a session (two attempts never share one, a tuple
+            # never spans one), front-counted sets otherwise.
             n = len(roster)
             keep = len(run)
-            while keep:
-                partial = keep % n
-                if partial == 0:
-                    if roster <= {e[3] for e in run[keep - n:keep]}:
-                        break
-                    partial = n
-                keep -= partial
+            if all(e[4] is not None for e in run):
+                while keep:
+                    if keep >= n:
+                        tail = run[keep - n:keep]
+                        if (len({e[4] for e in tail}) == 1
+                                and roster <= {e[3] for e in tail}):
+                            break
+                    keep -= 1
+            else:
+                while keep:
+                    partial = keep % n
+                    if partial == 0:
+                        if roster <= {e[3] for e in run[keep - n:keep]}:
+                            break
+                        partial = n
+                    keep -= partial
         if keep == len(run):
             stable = run[-1][1]          # the file ends on a set boundary
         else:

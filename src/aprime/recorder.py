@@ -261,7 +261,13 @@ def load_checkpoint(
         complete -= {t for t, n in errored.items() if n >= len(roster)}
     kept = [s for s in live if s.triple in complete]
     kept.sort(key=lambda x: x.order)
-    next_session = max((s.session for s in kept), default=-1) + 1
+    # Over EVERY line on disk, not over kept: a session whose only work was
+    # a dead tuple still happened, and reusing its number lets a retry share
+    # a session with the set it replaces — which defeats the tail repair's
+    # same-session disambiguator ([A err, A_prime err, A good] all labelled
+    # one session reads as a whole tuple at the tail; fuzz seed 1009,
+    # 2026-12-30).
+    next_session = max((s.session for s in rows), default=-1) + 1
     return kept, complete, next_session
 
 
@@ -340,8 +346,9 @@ def repair_checkpoint_tail(path: str | Path, arms: Iterable[str]) -> TailRepair:
     roster = set(_roster(arms))
 
     # One pass with byte offsets: every newline-terminated, non-blank line.
-    # entry = (start, end, key or None, arm or None); key None means invalid.
-    entries: list[tuple[int, int, tuple[str, int] | None, str | None]] = []
+    # entry = (start, end, key or None, arm or None, session or None);
+    # key None means invalid.
+    entries: list[tuple] = []
     pos = 0
     while True:
         nl = data.find(b"\n", pos)
@@ -351,13 +358,15 @@ def repair_checkpoint_tail(path: str | Path, arms: Iterable[str]) -> TailRepair:
         if line.strip():
             key: tuple[str, int] | None = None
             arm: str | None = None
+            ses = None
             try:
                 row = json.loads(line.decode("utf-8"))
                 key = (row["input_id"], row["sample_idx"])
                 arm = row["arm"]
+                ses = row.get("session")
             except (ValueError, TypeError, KeyError, UnicodeDecodeError):
                 key, arm = None, None
-            entries.append((pos, nl + 1, key, arm))
+            entries.append((pos, nl + 1, key, arm, ses))
         pos = nl + 1
     trailing_start = pos  # unterminated bytes from here, possibly none
 
@@ -393,19 +402,37 @@ def repair_checkpoint_tail(path: str | Path, arms: Iterable[str]) -> TailRepair:
         # all-error set followed by a torn retry covers every arm, so the
         # partial set would survive, and load_checkpoint's last-write-wins
         # rule would then hand analysis a tuple mixed across sessions (E2,
-        # found from outside by OpenFleet's reviewer, 2026-12-30). So walk
-        # back set by set: cut a trailing partial set, and cut a full-width
-        # set that is not one complete tuple, until the tail is a whole
-        # tuple or the run is gone.
+        # found from outside by OpenFleet's reviewer, 2026-12-30).
+        #
+        # In-band, the tail is genuinely ambiguous — [a,b,c,a] is one set
+        # plus a partial, or a stray plus a rotated set — but the writer
+        # gives a true disambiguator: two attempts at a tuple never share a
+        # `session`, and a tuple never spans one. So when every line of the
+        # run carries a session, keep the LONGEST prefix that ends in a
+        # same-session, arm-covering set (an end-anchored walk: it never
+        # over-cuts a run the OLD repair left a stray inside, which a
+        # front-counted walk would misread as misalignment and re-record —
+        # OpenFleet's publisher author, 2026-12-30). Without sessions, fall
+        # back to counting sets from the run's front, which is exact for
+        # everything the repaired writer produces.
         n = len(roster)
         keep = len(run)
-        while keep:
-            partial = keep % n
-            if partial == 0:
-                if roster <= {e[3] for e in run[keep - n:keep]}:
-                    break
-                partial = n
-            keep -= partial
+        if all(e[4] is not None for e in run):
+            while keep:
+                if keep >= n:
+                    tail = run[keep - n:keep]
+                    if (len({e[4] for e in tail}) == 1
+                            and roster <= {e[3] for e in tail}):
+                        break
+                keep -= 1
+        else:
+            while keep:
+                partial = keep % n
+                if partial == 0:
+                    if roster <= {e[3] for e in run[keep - n:keep]}:
+                        break
+                    partial = n
+                keep -= partial
         if keep < len(run):
             orphans = len(run) - keep
             retruncated = last_key

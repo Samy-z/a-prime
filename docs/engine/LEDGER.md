@@ -653,7 +653,47 @@ exp.py case E2 and fuzz_real2.py, rerun post-fix at 0/3,000 in each arm.
 roster multiple, the two boundary-drawers disagree on any file, or a
 watermark violation appears in any rerun of the fuzz.
 
-## ENG-013 — The GPU/CPU layer split is a hidden serving-regime variable; found from outside, made observable (2026-12-30)
+## ENG-012 — THIRD PASS: the walk anchors on sessions, and the allocator had to deserve that (dated append, 2026-12-30)
+
+OpenFleet's publisher author found the cost of the set-walk counting from
+the run's FRONT: exact for everything the fixed writer produces, it
+misreads a LEGACY run — one where the old repair already left a stray
+line mid-run — as misaligned, and cuts a whole good set behind the stray
+(their construction: dead set + stray + good set, 10 lines, the walk
+gave 6). No wrong data — the set re-records — but a needless tuple of
+GPU time, and a publisher that had released that set must stop.
+
+In-band the tail is genuinely ambiguous ([a,b,c,a] is a set plus a
+partial, or a stray plus a rotated set), but the writer carries a true
+disambiguator: two attempts at a tuple never share a `session`, and a
+tuple never spans one. Both walks (repair_checkpoint_tail,
+jsonl_tuple_view) now anchor on the END: keep the longest prefix ending
+in a same-session, arm-covering set; lines without a session fall back
+to the front-counted walk. The author's two cases hold: dead set +
+stray + good set keeps all 10; dead set + lone stray still cuts to 6.
+
+**The reviewer's fuzz then caught the premise being false.** Rerun
+against the end-anchored walk: 11 + 7 completeness violations in 3,000
+seeds per arm. Seed 1009 replayed: a session whose ONLY work was an
+all-error set, then a killed retry — and `next_session` was computed
+over KEPT lines, which exclude dead tuples, so the retry REUSED the
+dead set's session number. [A err, A_prime err, A good], all one
+session label: the walk reads the last two as a whole tuple, the mixed
+tuple returns, and the publisher holds the last line forever. The fix
+is in the allocator, where the lie was: `next_session` now ranges over
+every line on disk, dead and superseded included — a session that
+produced only a dead tuple still happened. With that, the session
+premise is true by construction and the fuzz closes: **0 violations in
+3,000 seeds per arm, both arms** (plain 20,728 looks / 12,064 resumes /
+12,036,737 bytes published; damage 20,734 / 12,064 / 12,022,647, 26
+publisher stops on power-cut residue). Suite 459.
+
+**Evidence:** the author's 10-line and 7-line constructions as unit
+tests; the session-allocation test (dead-only session still counts);
+the seed-1009 replay; the fuzz rerun at 0/3,000 in each arm.
+**Reopen if:** two attempts at one tuple are ever observed sharing a
+session number in a file written after this entry, or any walk keeps a
+line that `settled` with known arms can never release on a finished run.
 
 **Finding (OpenFleet's lead session, from Ollama's own server logs;
 verified and extended here).** granite4.2:8b never ran fully on this

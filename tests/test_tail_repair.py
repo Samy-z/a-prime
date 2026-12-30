@@ -282,6 +282,71 @@ def test_a_complete_retry_behind_an_all_error_set_is_kept(tmp_path):
     assert len({r.session for r in rows}) == 1, "no tuple mixed across sessions"
 
 
+def test_a_legacy_stray_line_mid_run_does_not_cost_the_good_set(tmp_path):
+    """The publisher author's case (2026-12-30): the OLD repair left one
+    stray retry line behind, and a later resume re-recorded the tuple whole
+    — x whole, y all-error, one stray y line, y whole and good: 10 lines.
+    A front-counted walk reads the good set as misaligned and re-records it
+    (and a publisher that already released it must stop). Sessions
+    disambiguate — two attempts never share one, a tuple never spans one —
+    so the end-anchored walk keeps all 10, and the stray stays mid-run
+    junk, shadowed by last-write-wins like any mid-file damage."""
+    cp = _record(tmp_path, ["x", "y"], k=1)        # 6 healthy lines
+    rows = [json.loads(ln) for ln in _whole_lines(cp)]
+    x, y = rows[:3], rows[3:]
+    y_err = [dict(r, error="boom", output="") for r in y]
+    stray = [dict(y[0], session=1)]                # arm A alone, old leftover
+    y_good = [dict(r, session=2) for r in y]
+    cp.write_bytes(b"".join(json.dumps(r).encode() + b"\n"
+                            for r in x + y_err + stray + y_good))
+
+    before = cp.read_bytes()
+    assert not repair_checkpoint_tail(cp, ARMS).repaired
+    assert cp.read_bytes() == before
+
+    rows_, done, _ = load_checkpoint(cp)
+    assert done == {("x", 0), ("y", 0)}
+    y_live = [r for r in rows_ if r.input_id == "y"]
+    assert all(not r.error for r in y_live)
+    assert {r.session for r in y_live} == {2}, "the good set wins whole"
+
+
+def test_a_failed_set_plus_a_lone_stray_line_still_cuts_to_the_set(tmp_path):
+    """The same legacy shape without the good set behind it: the stray IS
+    the tail and goes; the all-error set stays and reads dead."""
+    cp = _record(tmp_path, ["x", "y"], k=1)
+    rows = [json.loads(ln) for ln in _whole_lines(cp)]
+    x, y = rows[:3], rows[3:]
+    y_err = [dict(r, error="boom", output="") for r in y]
+    stray = [dict(y[0], session=1)]
+    cp.write_bytes(b"".join(json.dumps(r).encode() + b"\n"
+                            for r in x + y_err + stray))
+
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.orphan_samples == 1
+    assert len(_whole_lines(cp)) == 6
+    _, done, _ = load_checkpoint(cp)
+    assert done == {("x", 0)}, "y reads dead and re-records whole"
+
+
+def test_a_session_that_wrote_only_a_dead_tuple_still_counts(tmp_path):
+    """next_session comes from every line on disk, dead tuples included.
+    Computed over kept lines it reuses the dead set's number, the retry then
+    shares a session with the set it replaces, and the repair's same-session
+    disambiguator reads [err, err, good] as a whole tuple at the tail (the
+    reviewer's fuzz, seed 1009)."""
+    cp = _record(tmp_path, ["x"], k=1)             # session 0, healthy
+    rows = [json.loads(ln) for ln in _whole_lines(cp)]
+    dead = [dict(r, input_id="y", error="boom", output="", session=1)
+            for r in rows]
+    cp.write_bytes(cp.read_bytes()
+                   + b"".join(json.dumps(r).encode() + b"\n" for r in dead))
+
+    _, done, nxt = load_checkpoint(cp)
+    assert done == {("x", 0)}
+    assert nxt == 2, "session 1 happened, even though only a dead tuple shows"
+
+
 def test_e2_end_to_end_a_resume_rerecords_the_tuple_whole(tmp_path):
     cp = _e2_file(tmp_path, retry_lines=2)
     record(iter_invocations(["i0"]), _arms(["i0"]), k=1, checkpoint=cp)
