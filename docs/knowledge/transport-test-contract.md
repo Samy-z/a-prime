@@ -96,7 +96,9 @@ python scripts/remote/stub_transport_runner.py --validate <path/to/copy.jsonl>
    60 seconds while both machines are connected**. A copy that arrives only
    when the run ends fails this criterion even though it would pass the
    other five; the measured numbers stay part of the deliverable, because
-   they bound how stale a monitoring view can be.
+   they bound how stale a monitoring view can be. For chunked long-run
+   publishing, this criterion's clock is defined by the 2026-12-30
+   amendment at the end of this document.
 
 ## The live folder is never the shared folder
 
@@ -151,3 +153,36 @@ live recording directory. Asked of the harness: log sync timestamps per
 file so criterion 6 is computable, and never write into the node's
 recording directory or the recovered copy (recovery is read-only by
 design).
+
+## Amendment — the staleness clock for chunked publishing (2026-12-30)
+
+Agreed between the two sessions **before any long run uses the piece-wise
+publisher** (the reading rule is frozen before the data it will judge).
+Phases 1 and 2 used whole-file snapshots; their line-level reading of
+criterion 6 stands unchanged for them.
+
+For long recordings (10–15 h cells), whole-file versions would exhaust the
+share's version space, so OpenFleet publishes **immutable pieces** instead:
+every ~15 s, the whole lines appended since the last piece, each piece cut
+at the **last complete-tuple boundary** (the collector's `stable_bytes`
+view). Cut there, a piece is final byte-for-byte forever — the recorder's
+resume truncation, which removes orphan lines of an incomplete trailing
+tuple, can never contradict a published piece. Under that scheme:
+
+1. **Criterion 6's clock runs from the completion of a tuple** (the append
+   of its last line) **to that tuple's arrival at the receiver**; the bound
+   stays 60 seconds while both machines are connected. Rationale: the tuple
+   is the recorder's atom — an intra-tuple lead line is not yet a datum and
+   live-tuple counting ignores it — and on real cells a tuple takes 45–190
+   seconds to complete, so a line-level clock fails by construction
+   regardless of transport quality.
+2. **Criteria 1, 2 and 4 apply to the joined result** (the pieces
+   concatenated in order) exactly as they apply to a whole-file copy. A
+   missing piece is a recovery gap, reported as such; it is not integrity
+   damage.
+3. **The final tuple of a run stopped for good, if incomplete, does not
+   travel.** The receiver reports it as "not finished", never as
+   "damaged".
+4. Publisher cadence is an implementation parameter, not part of this
+   rule. At the 15 s currently designed, the longest travel observed in
+   phase 1 (31 s) leaves 14 s of margin against the bound.
