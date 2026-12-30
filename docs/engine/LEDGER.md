@@ -695,6 +695,19 @@ the seed-1009 replay; the fuzz rerun at 0/3,000 in each arm.
 session number in a file written after this entry, or any walk keeps a
 line that `settled` with known arms can never release on a finished run.
 
+## ENG-012 — CONFIRMED FROM OUTSIDE (dated append, 2026-12-30)
+
+OpenFleet attacked 2a91332 from their side: eight constructed cases
+(dead set, one or two strays, good set, stray again, rotated retry),
+all as specified; and their checker drove their publisher's settled()
+against histories written by the OLD code and resumed by the new one —
+2,500 runs, 8,715 resumes, no published line cut, provided the lines
+carry a `session`. The residual they measured: session-less lines plus
+an old stray can still cost a whole failed set (10 of 1,500 runs) —
+academic for this repository, where 0 of 21,525 recorded lines lack a
+session (their count across committed and transport files), so the
+front-counted fallback exists for foreign data only.
+
 **Finding (OpenFleet's lead session, from Ollama's own server logs;
 verified and extended here).** granite4.2:8b never ran fully on this
 machine's GPU at the study's n_ctx 8192: every surviving load line says
