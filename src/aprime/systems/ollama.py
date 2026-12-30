@@ -39,7 +39,10 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+import warnings
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from ..adapter import Invocation, Response, Trace, check_arm
@@ -284,6 +287,83 @@ def serving_split(
             "fully_on_gpu": bool(size) and vram >= size,
         })
     return out
+
+
+class ServingSplitMoved(RuntimeError):
+    """The GPU/CPU placement changed under a recording (ENG-013)."""
+
+
+def _load_model(host: str, model: str, t: Transport) -> None:
+    # An empty-messages chat is Ollama's documented load-only request: the
+    # model comes up (or stays up) and nothing is generated, so the split
+    # can be read before any arm runs.
+    t.post(f"{host}/api/chat",
+           {"model": model, "messages": [], "keep_alive": "10m"}, 120.0)
+
+
+def guard_serving_split(
+    sidecar: str | Path,
+    host: str,
+    model: str,
+    transport: Transport | None = None,
+    accept_change: bool = False,
+) -> list[dict[str, Any]]:
+    """Load `model`, read where it sits, and refuse when that moved (ENG-013).
+
+    The sidecar is an append-only JSONL log beside the checkpoint, one entry
+    per session start. The baseline is the last ACCEPTED entry; a changed
+    (size, size_vram) for `model` raises ServingSplitMoved unless
+    `accept_change`, which records the new split as a dated baseline instead
+    — the pin guard's semantics, with the override an explicit flag rather
+    than a file deletion. A refusal writes nothing. An unreadable placement
+    (dead server, dead /api/ps) warns and proceeds: an observability failure
+    is not a regime change, and the recorder's own preflight still decides
+    whether anything records at all.
+    """
+    p = Path(sidecar)
+    t = transport or HttpTransport()
+    try:
+        _load_model(host, model, t)
+    except Exception as exc:
+        warnings.warn(f"serving split not loadable ({exc}); recording "
+                      "proceeds unguarded (ENG-013)", RuntimeWarning,
+                      stacklevel=2)
+    current = serving_split(host, t)
+    mine = next((e for e in current if e.get("model") == model), None)
+
+    entries: list[dict] = []
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                entries.append(json.loads(line))
+            except ValueError:
+                continue  # a torn line in an observation log is not data loss
+    baseline = next((e for e in reversed(entries)
+                     if e.get("accepted") and e.get("split")), None)
+
+    entry = {"utc": datetime.now(timezone.utc).isoformat(),
+             "model": model, "split": mine, "accepted": False}
+    if mine is None:
+        warnings.warn(f"serving split unreadable for {model!r}; recording "
+                      "proceeds unguarded (ENG-013)", RuntimeWarning,
+                      stacklevel=2)
+    elif baseline is None:
+        entry["accepted"] = True
+    elif ((baseline["split"].get("size"), baseline["split"].get("size_vram"))
+          != (mine.get("size"), mine.get("size_vram"))):
+        if not accept_change:
+            raise ServingSplitMoved(
+                f"{model}: size_vram {baseline['split'].get('size_vram')} -> "
+                f"{mine.get('size_vram')} of size {mine.get('size')} "
+                f"(baseline accepted {baseline.get('utc')}). The GPU/CPU "
+                "placement moved under this recording; pass "
+                "--accept-split-change to record the new split as a dated "
+                "baseline and continue.")
+        entry["accepted"] = True
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry) + "\n")
+    return current
 
 
 def build_arms(

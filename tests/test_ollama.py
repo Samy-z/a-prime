@@ -8,6 +8,7 @@ whether a real server behaves as the fake does — flagged in
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -260,3 +261,63 @@ def test_serving_split_failure_never_kills_a_recording():
             raise OSError("down")
 
     assert serving_split(transport=DeadTransport()) == []
+
+
+def _guard(tmp_path, vram, accept=False):
+    from aprime.systems.ollama import guard_serving_split
+
+    t = PsTransport([{"name": "m", "size": 100, "size_vram": vram}])
+    return guard_serving_split(tmp_path / "x.serving.jsonl", "http://h", "m",
+                               transport=t, accept_change=accept)
+
+
+def test_guard_accepts_the_first_split_as_baseline(tmp_path):
+    _guard(tmp_path, 100)
+    lines = (tmp_path / "x.serving.jsonl").read_text().splitlines()
+    assert len(lines) == 1
+    first = json.loads(lines[0])
+    assert first["accepted"] is True
+    assert first["split"]["size_vram"] == 100
+
+    _guard(tmp_path, 100)  # the same split passes and is logged, not accepted
+    lines = (tmp_path / "x.serving.jsonl").read_text().splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[1])["accepted"] is False
+
+
+def test_guard_refuses_a_moved_split_and_writes_nothing(tmp_path):
+    from aprime.systems.ollama import ServingSplitMoved
+
+    _guard(tmp_path, 100)
+    before = (tmp_path / "x.serving.jsonl").read_text()
+    with pytest.raises(ServingSplitMoved):
+        _guard(tmp_path, 91)  # the silent 39/41 regime appears mid-recording
+    assert (tmp_path / "x.serving.jsonl").read_text() == before
+
+
+def test_guard_override_records_a_dated_new_baseline(tmp_path):
+    _guard(tmp_path, 100)
+    _guard(tmp_path, 91, accept=True)
+    _guard(tmp_path, 91)  # the accepted split is now the baseline
+    lines = [json.loads(x)
+             for x in (tmp_path / "x.serving.jsonl").read_text().splitlines()]
+    assert [e["accepted"] for e in lines] == [True, True, False]
+
+
+def test_guard_proceeds_unguarded_when_the_split_is_unreadable(tmp_path):
+    """A dead server is a preflight problem, not a regime change: the guard
+    warns, logs null, and lets the recorder's own preflight decide."""
+    from aprime.systems.ollama import guard_serving_split
+
+    class DeadTransport:
+        def post(self, url, payload, timeout=300.0):
+            raise OSError("down")
+
+        def get(self, url, timeout=30.0):
+            raise OSError("down")
+
+    with pytest.warns(RuntimeWarning):
+        guard_serving_split(tmp_path / "x.serving.jsonl", "http://h", "m",
+                            transport=DeadTransport())
+    entry = json.loads((tmp_path / "x.serving.jsonl").read_text())
+    assert entry["split"] is None and entry["accepted"] is False

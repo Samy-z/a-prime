@@ -646,3 +646,24 @@ the phase-2 meta of 2026-12-30.
 **Reopen if:** any evidence surfaces of a split change WITHIN one
 session, or a drift-shaped comparison is ever run across an unrecorded
 split change.
+
+## ENG-013 — RATIFIED AND DELIVERED (dated append, 2026-12-30)
+
+The owner ratified refuse-on-split-change the same day. Delivered:
+`guard_serving_split()` in the Ollama adapter self-loads the model (an
+empty-messages chat is Ollama's load-only request, so no script's
+preflight had to move), reads /api/ps, and keeps an append-only
+`.serving.jsonl` sidecar beside each checkpoint — one entry per session
+start, the baseline being the last accepted entry. A changed
+(size, size_vram) for the recording's model refuses with exit 7 in all
+three study recorders (`run_study.py`, `run_cell_detection.py`,
+`run_drift_control.py`); `--accept-split-change` records the new split
+as a dated baseline instead — the pin guard's semantics, with the
+override an explicit flag rather than a file edit. A refusal writes
+nothing. An unreadable placement warns and proceeds: an observability
+failure is not a regime change, and preflight still decides whether
+anything records. The sidecars are runtime state and are committed with
+their results (BCH-018's discipline). The full-GPU start precondition
+for rented hosts (refuse when size_vram < size) is ratified under
+MTH-029 and lands with the first rented-host runner, not in the local
+recorders — which must keep working on this 8 GB card at 39/41.

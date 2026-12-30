@@ -67,6 +67,7 @@ from aprime.recorder import (  # noqa: E402
     recording_progress,
     stop_requested,
 )
+from aprime.systems.ollama import ServingSplitMoved, guard_serving_split  # noqa: E402
 
 HOST = __import__("os").environ.get("APRIME_OLLAMA_HOST", "http://127.0.0.1:11434")
 MODEL = "granite4.2:8b"
@@ -115,6 +116,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--go", action="store_true",
                     help="record and score; without it, print the plan")
+    ap.add_argument("--accept-split-change", action="store_true",
+                    help="accept a moved GPU/CPU layer split as a dated new "
+                         "baseline instead of refusing to resume (ENG-013)")
     args = ap.parse_args()
 
     if not P1_CHECKPOINT.exists():
@@ -171,6 +175,16 @@ def main() -> int:
     arms = {"A": Cell(pack, FMT, chat(), "A", tools=ToolSet(pack)),
             "A_prime": Cell(pack, FMT, chat(), "A_prime", tools=ToolSet(pack)),
             "B": Cell(pack, FMT, chat(), "B", tools=ToolSet(pack))}
+    # The drift shape compares across recordings, so an unrecorded split
+    # change lands asymmetrically here of all places (ENG-013).
+    try:
+        guard_serving_split(OUT_DIR / f"drift-p2.{prov.config_hash}.serving.jsonl",
+                            HOST, MODEL,
+                            accept_change=args.accept_split_change)
+    except ServingSplitMoved as moved:
+        OllamaChat(model=MODEL, host=HOST).release()
+        print(f"SERVING SPLIT MOVED: {moved}")
+        return 7
     try:
         record(inputs, arms, k=K, checkpoint=p2_checkpoint, progress_every=25,
                should_stop=stop_requested(STOP_FLAG))

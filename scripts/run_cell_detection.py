@@ -82,6 +82,7 @@ from aprime.recorder import (  # noqa: E402
     recording_progress,
     stop_requested,
 )
+from aprime.systems.ollama import ServingSplitMoved, guard_serving_split  # noqa: E402
 
 # The model server. Overridable, because the system under test does not have to
 # live on the machine driving the study: `host` has always been a parameter on
@@ -238,6 +239,7 @@ def build() -> dict:
             "system_digest": system_digest,
             "checkpoint": RUNS / (prov.config_hash + ".jsonl"),
             "activation": RUNS / (prov.config_hash + ".activation.json"),
+            "serving": RUNS / (prov.config_hash + ".serving.jsonl"),
             "stop_flag": RUNS / (prov.config_hash + ".STOP")}
 
 
@@ -282,6 +284,9 @@ def main() -> int:
                         help="ask a running recording to stop at the next triple")
     parser.add_argument("--clear-stop", action="store_true",
                         help="clear the stop flag so a run can start")
+    parser.add_argument("--accept-split-change", action="store_true",
+                        help="accept a moved GPU/CPU layer split as a dated "
+                             "new baseline instead of refusing (ENG-013)")
     args = parser.parse_args()
 
     t0 = time.perf_counter()
@@ -324,6 +329,14 @@ def main() -> int:
         print(f"resuming: {before['done']}/{before['planned']} triples already "
               f"on disk, roughly {minutes_left(before['remaining']):.0f} min left")
     print()
+
+    try:
+        guard_serving_split(cfg["serving"], HOST, MODEL,
+                            accept_change=args.accept_split_change)
+    except ServingSplitMoved as moved:
+        OllamaChat(model=MODEL, host=HOST).release()
+        print(f"SERVING SPLIT MOVED: {moved}")
+        return 7
 
     t_rec = time.perf_counter()
     try:

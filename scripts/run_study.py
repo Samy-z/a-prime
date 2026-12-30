@@ -96,6 +96,7 @@ from aprime.recorder import (  # noqa: E402
     recording_progress,
     stop_requested,
 )
+from aprime.systems.ollama import ServingSplitMoved, guard_serving_split  # noqa: E402
 
 # The model server. Overridable, because the system under test does not have to
 # live on the machine driving the study: `host` has always been a parameter on
@@ -235,6 +236,7 @@ class CellJob:
         h = self.prov.config_hash
         return {"checkpoint": RUNS / f"{self.name}.{h}.jsonl",
                 "activation": RUNS / f"{self.name}.{h}.activation.json",
+                "serving": RUNS / f"{self.name}.{h}.serving.jsonl",
                 "report": RUNS / f"{self.name}.{h}.report.json"}
 
 
@@ -414,6 +416,9 @@ def main() -> int:
     ap_.add_argument("--status", action="store_true")
     ap_.add_argument("--stop", action="store_true")
     ap_.add_argument("--clear-stop", action="store_true")
+    ap_.add_argument("--accept-split-change", action="store_true",
+                     help="accept a moved GPU/CPU layer split as a dated new "
+                          "baseline instead of refusing (ENG-013)")
     ap_.add_argument("--stop-after-hours", type=float, default=0.0,
                      help="stop cleanly after this many hours of recording. 0 "
                           "means run until the work is done or --stop is used. "
@@ -546,6 +551,13 @@ def main() -> int:
         faults[job.name] = fault
         print(f"{job.name}: recording {p['remaining']} of {p['planned']} triples "
               f"(~{p['remaining'] * 3 * SECONDS_PER_INVOCATION[job.output_format] / 60:.0f} min)")
+        try:
+            guard_serving_split(paths["serving"], HOST, MODEL,
+                                accept_change=args.accept_split_change)
+        except ServingSplitMoved as moved:
+            OllamaChat(model=MODEL, host=HOST).release()
+            print(f"  SERVING SPLIT MOVED in {job.name}: {moved}")
+            return 7
         t0 = time.perf_counter()
         try:
             record(job.inputs, arms, k=K, checkpoint=paths["checkpoint"],

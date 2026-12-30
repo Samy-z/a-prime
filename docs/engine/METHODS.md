@@ -119,4 +119,7 @@ chance is worse than absent, because it will be trusted.
   interleave inside one serving process), but the split must be recorded —
   `serving_split()` in the Ollama adapter, read after preflight, into capture
   notes, never into the hash — and matched for any stored-baseline
-  (drift-shaped) comparison.
+  (drift-shaped) comparison. Enforced since ENG-013's ratified append: the
+  three study recorders keep an append-only `.serving.jsonl` sidecar beside
+  each checkpoint via `guard_serving_split()` and refuse on a moved split
+  (exit 7), `--accept-split-change` recording a dated new baseline instead.
