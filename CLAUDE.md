@@ -122,6 +122,10 @@ silently invalidate the result rather than failing loudly:
 - **Dedup before counting** — near-duplicates corrupt both the FDR estimate and
   the clustering.
 - **Provenance** — every number traces to a run id and a config hash.
+- **Rented hosts verified, never trusted** — the MTH-029 gate: pin, full-GPU
+  precondition, temp-0 canaries byte-compared against a same-GPU-class
+  consensus reference, pull-side validation, trace plausibility. Canaries
+  fingerprint the stack, never study outputs (MTH-023).
 
 ## Commands
 

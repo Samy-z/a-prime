@@ -36,6 +36,17 @@ These silently invalidate a result rather than failing loudly.
    exposure to a handful of triples across a long run.
 5. **Provenance.** Every number traces to a run id and a config hash. See
    `docs/knowledge/provenance.md` when it exists.
+6. **Rented hosts verified, never trusted (MTH-029).** A foreign box is
+   accepted only past the gate: digest + server pin, the full-GPU
+   precondition (refuse when size_vram < size, ENG-013), a temp-0 canary
+   set at session start and end byte-compared against a same-GPU-class
+   reference — consensus across 2–3 independently-owned boxes by default,
+   a certified-DC anchor as an optional strengthener — pull-side
+   structural validation, and a trace-plausibility screen. Canaries
+   fingerprint the serving stack, never the study outputs, which are
+   unpinned by design (MTH-023). The campaign prereg names the GPU class,
+   reference source, canary-set hash and rejection rule before the first
+   rented call.
 
 ## Known traps
 

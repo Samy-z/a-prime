@@ -1131,3 +1131,64 @@ journal already names this machine, and a caller key overrides per run;
 box, as its doc states; (3) the stop-flag asymmetry is kept deliberately
 — the transport test's flag is disposable and self-clearing, a real
 recording's STUDY.STOP is a guard that only an explicit clear releases.
+
+## MTH-029 — Verification of rented recording hosts (ratified 2026-12-30)
+
+**Decision (owner, 2026-12-30).** A rented or otherwise foreign host that
+records a cell is verified by instrument, never trusted by provider
+claim. Reference source: **consensus by default**; a certified-DC anchor
+is an optional strengthener if needed later, never the default path.
+
+**Threat model, stated plainly.** The protocol defends against economic
+shortcut attacks — a box that does not run the pinned model, truncates,
+recycles, or degrades to a cheaper stack. It does NOT defend against a
+faithful-but-biased adversary that runs the real model and subtly edits
+outputs; that residual is carried by host-identity provenance (MTH-028
+rule 2), the decoy arm's sensitivity to fabrication (a forger must
+distort the null to fake targets), and the optional audit duplication
+below — accepted and stated, not solved. The container owner can read
+and change everything on the box, results included (OpenFleet,
+2026-12-30), so every check runs pull-side, never on the box.
+
+Elements, in the order they fire:
+
+1. **Provision gate.** The existing digest + server-version pin (the
+   exit-5 refuse pattern), plus: a rented host REFUSES to start when
+   size_vram < size — the full-GPU precondition from ENG-013. The study
+   never knowingly records a split regime on a foreign card.
+2. **Canary fingerprint.** A fixed temp-0 canary set runs at session
+   start and session end on every rented box; outputs byte-compare
+   against the campaign reference. Warm calls only — the committed
+   temp-0 run was 7/8 byte-identical with the cold call the diverger
+   (`scripts/check_temp0_repeat.py`). Any byte mismatch rejects the box:
+   its cells re-record elsewhere and nothing from it enters the study.
+3. **The reference (the ratified choice).** Default: byte-agreement
+   across 2–3 independently-owned boxes of the campaign's GPU class (a
+   few box-hours, a few dollars per campaign). The reference never comes
+   from a different GPU class — there is no cross-class output-equality
+   promise (OpenFleet, 2026-12-30), so this machine's 4060 can anchor
+   nothing but a 4060 campaign.
+4. **Pull-side structural validation.** The existing instruments on the
+   pulled copy: line census, tuple succession, dedup, error census, hash
+   agreement (ENG-012's validator, run by the trusted side).
+5. **Trace plausibility.** Latency and token-count distributions
+   screened against class expectations: a box answering an order of
+   magnitude too fast is not running the model.
+6. **Audit duplication (optional dial).** One randomly-chosen cell per
+   campaign duplicated on a second independent host, agreement judged at
+   flag level, never bytes (MTH-023). Disagreement flags the campaign
+   for investigation before any claim.
+
+**Deliberate limit.** Canaries fingerprint the serving stack; they never
+re-verify study outputs, which are unpinned by design (MTH-023 — pinning
+the seed collapses the decoy arm). A campaign's prereg names its GPU
+class (MTH-028 rule 3), reference source, canary-set hash, and rejection
+rule before the first rented call.
+
+**Evidence:** the owner's ratification of 2026-12-30; ENG-013;
+`scripts/check_temp0_repeat.py` and its committed run; OpenFleet's two
+facts of 2026-12-30 (container owner reads and changes everything; no
+cross-GPU-class equality).
+**Reopen if:** a canary set byte-matches across GPU classes (the
+fingerprint would be weaker than assumed), or two "independent"
+consensus boxes turn out to share an owner or an image.
