@@ -157,10 +157,23 @@ def _rel(path: Path) -> Path:
 
 def _write_atomic(path: Path, text: str) -> None:
     """Write-and-rename, so a publisher snapshot can never catch a torn
-    sidecar and a disk-full partial write cannot wedge later resumes."""
+    sidecar and a disk-full partial write cannot wedge later resumes.
+
+    On Windows the rename is refused with a PermissionError while ANY
+    program holds the target open, even for reading (OpenFleet measured 406
+    refusals in 3,000 renames under a pause-less reader; an antivirus can do
+    the same once). A refused rename here would fail a resume at its start,
+    so it retries for up to ~5 seconds before giving up."""
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    for attempt in range(50):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 49:
+                raise
+            time.sleep(0.1)
 
 
 def build_configs(model: str, host: str, num_predict: int) -> tuple[OllamaConfig, OllamaConfig]:

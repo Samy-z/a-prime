@@ -208,3 +208,25 @@ def test_dry_run_touches_nothing(monkeypatch, tmp_path):
     assert _run(tmp_path, fake, n=2, k=1, dry=True) == 0
     assert fake.posts == 0
     assert list(tmp_path.iterdir()) == []
+
+
+def test_sidecar_rename_retries_past_a_windows_reader(monkeypatch, tmp_path):
+    """A reader holding the target refuses the rename with PermissionError on
+    Windows (OpenFleet: 406/3,000 under a pause-less reader). The write must
+    outwait a momentary hold, not fail a resume at its start."""
+    real_replace = p2.os.replace
+    refusals = {"left": 3}
+
+    def flaky(src, dst):
+        if refusals["left"]:
+            refusals["left"] -= 1
+            raise PermissionError(13, "held open by a reader")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(p2.os, "replace", flaky)
+    monkeypatch.setattr(p2.time, "sleep", lambda s: None)
+    target = tmp_path / "x.meta.json"
+    p2._write_atomic(target, "{}")
+    assert target.read_text(encoding="utf-8") == "{}"
+    assert refusals["left"] == 0
+    assert not (tmp_path / "x.meta.json.tmp").exists()
