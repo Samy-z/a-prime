@@ -12,8 +12,15 @@ physical machines by the orchestrator's own harness, with a kill-and-resume
 and an injected torn write, and this repository's validator independently
 confirmed the recovered copy (720 of 720 samples, 240 complete tuples, zero
 corruption, end-state hash equal); both verdicts agreed on all six
-criteria. Phase 2 (a real model at realistic pace) is designed, not yet
-run.
+criteria. **Phase 2 is approved and its runner is built and smoke-tested
+(2026-12-30), the live run pending scheduling.** The owner directed phase 2
+to record on the Omen, so the roles swap: phase 1 recorded on the weak node
+and recovered on the Omen; phase 2 records on the Omen (where the GPU and
+the model server are) and the other node recovers. The swap is legitimate
+because nothing in this contract distinguishes the trusted side — the
+publisher snapshots whatever directory it watches and the recovering side is
+read-only wherever it sits; the deployment direction (foreign node records,
+trusted side pulls) was already exercised by phase 1.
 
 ## What the test establishes
 
@@ -116,11 +123,20 @@ growth; every complete tuple ever recovered stays byte-for-byte final.
 - **Phase 1 — transport correctness** (the stub workload above): everything
   in this contract, on LAN; repeat over VPN when it lands.
 - **Phase 2 — realistic payload**: the same contract over a real
-  small-model CPU recording (e.g. `phi4-mini`, ~3 s/call), for realistic
-  file sizes and pace, **with the same three file names**
-  (`<stem>.jsonl` / `<stem>.meta.json` / `<stem>.report.json`) and
-  `checkpoint_sha256` in the report. Phase 2 only matters after phase 1 is
-  clean.
+  small-model recording, for realistic file sizes and pace, **with the same
+  three file names** (`<stem>.jsonl` / `<stem>.meta.json` /
+  `<stem>.report.json`), `checkpoint_sha256` in the report, and the same
+  shared validator. Phase 2 only matters after phase 1 is clean — which it
+  now is. The runner is `scripts/remote/phase2_transport_runner.py`: the
+  stub runner's skeleton with the production Ollama adapter behind it
+  (`phi4-mini` on the Omen's GPU — the contract's earlier "CPU" was an
+  artifact of planning the recording on the Radeon laptop; pace and payload
+  are the contract's substance, the serving backend is not). Measured on
+  the Omen: ~1.3 s/call warm, lines ~0.7 KB. Two additions over the stub:
+  the meta sidecar carries the model pin (server version + model digest),
+  and a resume re-pins and **refuses with exit 5** when the stack has moved
+  (D12 across sessions) instead of recording a second baseline. `--dry-run`
+  prints the exact stem the publisher should watch, with no server contact.
 
 ## What a-prime offers / asks
 
