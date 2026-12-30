@@ -79,6 +79,7 @@ from aprime.systems.ollama import (  # noqa: E402
     OllamaConfig,
     PinMismatch,
     build_arms,
+    serving_split,
 )
 
 OUT_DIR = ROOT / "results" / "transport"
@@ -278,6 +279,10 @@ def run_recording(
         STOP.unlink()
         print("cleared a leftover stop flag")
 
+    # After preflight, so the model is loaded and /api/ps can see its split
+    # (ENG-013: the GPU/CPU layer split is a silent regime variable).
+    serving = serving_split(host, arms["A"].transport)
+
     _write_atomic(meta, json.dumps({
         "run_id": prov.run_id, "config_hash": prov.config_hash,
         "params": prov.params,
@@ -286,6 +291,7 @@ def run_recording(
         "expected_samples": expected, "arms": roster,
         "started_utc": prov.created_utc, "host": prov.notes.get("hostname"),
         "gpu": prov.notes.get("gpu"),
+        "serving": serving,
         "pin": {"server_version": pin.get("server_version"),
                 "model": pin.get("model"),
                 "model_digest": pin.get("model_digest")},

@@ -250,6 +250,42 @@ class OllamaSystem:
         )
 
 
+def serving_split(
+    host: str = "http://127.0.0.1:11434",
+    transport: Transport | None = None,
+) -> list[dict[str, Any]]:
+    """Where each loaded model actually sits: GPU, host memory, or both.
+
+    Ollama places layers on the CPU silently when VRAM is short at load time
+    — a committed study cell ran its whole k=20 window at 39/41 layers and
+    nothing recorded it (ENG-013) — so the split is part of the serving
+    regime and belongs in the capture notes, unhashed, exactly like the host
+    identity (MTH-028 rule 2). ``size_vram == size`` means fully on the GPU.
+    Read it AFTER a preflight, when the model is actually loaded; /api/ps
+    shows loaded models only.
+
+    Best-effort by design: observability must never kill a recording, so any
+    failure returns an empty list and the caller records that nothing could
+    be read.
+    """
+    t = transport or HttpTransport()
+    try:
+        body = t.get(f"{host}/api/ps")
+    except Exception:
+        return []
+    out = []
+    for m in body.get("models", []) or []:
+        size = m.get("size") or 0
+        vram = m.get("size_vram") or 0
+        out.append({
+            "model": m.get("name"),
+            "size": size,
+            "size_vram": vram,
+            "fully_on_gpu": bool(size) and vram >= size,
+        })
+    return out
+
+
 def build_arms(
     baseline: OllamaConfig,
     candidate: OllamaConfig,

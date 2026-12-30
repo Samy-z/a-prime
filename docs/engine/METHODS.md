@@ -108,3 +108,15 @@ chance is worse than absent, because it will be trusted.
 - Templated, low-variety outputs degenerate the embedding channel and the noise
   floor simultaneously. Detect and flag that regime rather than reporting it as
   clean.
+- The GPU/CPU layer split is a silent serving-regime variable, not a constant
+  of the machine. Ollama places layers on the CPU without any error when VRAM
+  is short at load time, so the split depends on what else holds memory at
+  that moment: the k=20 agent cell ran its whole logged window at 39/41
+  layers (ENG-013, found by OpenFleet from the server logs), and its first
+  session ran a visibly different latency regime than its last two. The bench
+  survey's "nothing was offloaded" was measured at 4k and 16k context and
+  does not transfer to the study's 8k. Outputs-only claims survive (arms
+  interleave inside one serving process), but the split must be recorded —
+  `serving_split()` in the Ollama adapter, read after preflight, into capture
+  notes, never into the hash — and matched for any stored-baseline
+  (drift-shaped) comparison.

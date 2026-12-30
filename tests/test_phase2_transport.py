@@ -42,6 +42,8 @@ class FakeTransport:
             return {"version": self.version}
         if url.endswith("/api/tags"):
             return {"models": [{"name": MODEL, "digest": self.digest}]}
+        if url.endswith("/api/ps"):
+            return {"models": [{"name": MODEL, "size": 100, "size_vram": 100}]}
         raise AssertionError(url)
 
     def post(self, url, payload, timeout=300.0):
@@ -87,6 +89,8 @@ def test_fresh_run_writes_meta_before_the_first_tuple_then_report(monkeypatch, t
     assert m["expected_samples"] == 2 * 1 * 3
     assert m["arms"] == ["A", "A_prime", "B"]
     assert m["pin"]["model_digest"] == "sha256:aaa111"
+    # The serving split rides every meta, unhashed (ENG-013).
+    assert m["serving"][0]["fully_on_gpu"] is True
     # Preflight (posts 1-3) runs before the sidecar exists; every recorded
     # call (post 4 on) sees it. "Meta before the first tuple", exactly.
     assert fake.meta_at_post[:3] == [False, False, False]

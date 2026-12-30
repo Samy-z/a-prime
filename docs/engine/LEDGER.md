@@ -586,3 +586,63 @@ measurements in the joint-test exchange of 2026-12-29.
 **Reopen if:** a mid-file unparseable line appears in a checkpoint
 recorded after this entry (the glue path survived somewhere), or a
 repair is ever observed removing a complete tuple.
+
+## ENG-013 — The GPU/CPU layer split is a hidden serving-regime variable; found from outside, made observable (2026-12-30)
+
+**Finding (OpenFleet's lead session, from Ollama's own server logs;
+verified and extended here).** granite4.2:8b never ran fully on this
+machine's GPU at the study's n_ctx 8192: every surviving load line says
+`offloaded 39/41 layers to GPU` — two layers on the CPU, ~462 MiB of
+weights plus 64 MiB of KV in host memory, ~6.4 GiB on the card. Three
+loads survive log rotation (2026-11-08 05:58:30, 2026-11-08 06:16:32,
+2026-11-11 05:24:12, same blob); the checkpoints' own per-line
+`ts`/`session` fields map the first two onto the k=20 agent cell's
+sessions 1 and 2 (first lines 05:59:46 and 06:18:31), and the 11-11 load
+onto NO committed cell — no checkpoint holds a line that day; that week's
+granite instrument runs are the likely owners. Nothing survives for
+October. The latency record says more than the logs: the k=20 cell's
+session 0 (11-07 06:08–16:03, daytime, its load unlogged) ran mean
+35.4 s/call with p95 133.6 s against 13.5/14.5 s and p95 24/30 s in
+sessions 1–2 — a different regime, almost surely a worse split under
+desktop VRAM contention (it is the same ~8/92 host/GPU split read live
+from /api/ps that week) — and October's k=6 logistics-agent is starker:
+74.6 s/call mean in its evening session against 12.8 in its night
+session. The bench survey's "nothing was offloaded, 6041 MiB" was
+measured at 4k and 16k context and does not transfer to 8k: the split is
+a load-time function of free VRAM, not a property of the model.
+
+**Why the study stands.** The detector consumes outputs, never latency,
+and every arm of a tuple runs interleaved inside one serving process, so
+a regime lands on A, A_prime and B symmetrically (MTH-015 applied to the
+serving stack). No committed number moves; the paper claims no serving
+placement (its one hardware sentence stays true) and the README none.
+The one shape where a split change lands asymmetrically is the
+stored-baseline drift comparison — its A recorded 10-18, its B 11-07,
+across regimes — and that negative control stayed silent (STD-014),
+which now reads as robustness evidence rather than luck we were owed.
+
+**What changed (observability, landed).** `serving_split()` in the
+Ollama adapter reads /api/ps — size, size_vram, fully_on_gpu per loaded
+model — best-effort by contract (a dead endpoint returns empty, never an
+exception inside a recording's start-up), read AFTER preflight so the
+model is actually loaded. The phase-2 transport runner writes it into
+its meta sidecar; the same night's live meta shows phi4-mini 33/33,
+fully on GPU. Unhashed, like every regime field (MTH-028 rule 2): the
+committed-hash rail is untouched.
+
+**Proposed, pending owner ratification (the semantics are
+methods-adjacent):** the same capture wired into the three study
+recorders at start and at every resume; a resume whose split differs
+from the recording's first capture REFUSES like the pin guard, override
+by explicit flag; rented hosts refuse to start when size_vram < size
+(also an element of the rented-host verification draft). Until
+ratified, the split is observable but not enforced.
+
+**Evidence:** Ollama `server-5.log`/`server-3.log` (three loads,
+identical split, timestamps above); the session mapping and latency
+table, recomputable from the committed checkpoints' per-line
+`ts`/`session`/`latency_ms` fields; `serving_split()` and its tests;
+the phase-2 meta of 2026-12-30.
+**Reopen if:** any evidence surfaces of a split change WITHIN one
+session, or a drift-shaped comparison is ever run across an unrecorded
+split change.

@@ -223,3 +223,40 @@ def test_a_changed_sampling_parameter_changes_the_fingerprint():
     assert _cfg().fingerprint() != _cfg(num_ctx=4096).fingerprint()
     assert _cfg().fingerprint() != _cfg(system="different").fingerprint()
     assert _cfg().fingerprint() == _cfg().fingerprint()
+
+
+# ------------------------------------------------- the serving split (ENG-013)
+
+
+class PsTransport(FakeTransport):
+    def __init__(self, models):
+        super().__init__()
+        self.models = models
+
+    def get(self, url, timeout=30.0):
+        if url.endswith("/api/ps"):
+            return {"models": self.models}
+        return super().get(url, timeout)
+
+
+def test_serving_split_reads_the_gpu_cpu_placement():
+    from aprime.systems.ollama import serving_split
+
+    split = serving_split(transport=PsTransport([
+        {"name": "granite4.2:8b", "size": 100, "size_vram": 91},
+        {"name": "phi4-mini:latest", "size": 50, "size_vram": 50},
+    ]))
+    assert split[0]["fully_on_gpu"] is False  # the silent 39/41 case
+    assert split[1]["fully_on_gpu"] is True
+
+
+def test_serving_split_failure_never_kills_a_recording():
+    """Observability is best-effort by contract: a dead /api/ps means an empty
+    answer, not an exception inside a recording's start-up."""
+    from aprime.systems.ollama import serving_split
+
+    class DeadTransport:
+        def get(self, url, timeout=30.0):
+            raise OSError("down")
+
+    assert serving_split(transport=DeadTransport()) == []
