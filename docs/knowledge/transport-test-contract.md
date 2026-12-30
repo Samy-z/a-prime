@@ -12,15 +12,31 @@ physical machines by the orchestrator's own harness, with a kill-and-resume
 and an injected torn write, and this repository's validator independently
 confirmed the recovered copy (720 of 720 samples, 240 complete tuples, zero
 corruption, end-state hash equal); both verdicts agreed on all six
-criteria. **Phase 2 is approved and its runner is built and smoke-tested
-(2026-12-30), the live run pending scheduling.** The owner directed phase 2
-to record on the Omen, so the roles swap: phase 1 recorded on the weak node
-and recovered on the Omen; phase 2 records on the Omen (where the GPU and
-the model server are) and the other node recovers. The swap is legitimate
-because nothing in this contract distinguishes the trusted side — the
-publisher snapshots whatever directory it watches and the recovering side is
-read-only wherever it sits; the deployment direction (foreign node records,
-trusted side pulls) was already exercised by phase 1.
+criteria. **Phase 2 HELD (2026-12-30).** The owner directed phase 2 to
+record on the Omen, so the roles swapped: phase 1 recorded on the weak node
+and recovered on the Omen; phase 2 recorded on the Omen (where the GPU and
+the model server are) and the other node recovered. The swap is legitimate
+because nothing in this contract distinguishes the trusted side. The run:
+phi4-mini fully on GPU (33/33 layers), 40 inputs × k=10 × 3 arms = 1200
+samples in 400 tuples, 02:56–03:21 local, two hard kills inside model calls
+(at 303 and 963 lines) and one STOP-flag pause (effect at 663 = flag at 660
+plus the documented one in-flight tuple), three resumes, exit 0. The
+recovering side observed 81 versions in 6,034 looks, none torn, 400 of 400
+tuples arriving, nothing twice, nothing missing; staleness longest 45.3 s,
+median 15.8 s, bound 60 s, no network drop. End-state sha256 agreed at five
+measurement points across both machines (recorder, receiver, returned
+archive, and this repository's independent checks of the live originals and
+the recovered copy: f86f9da6…fecbb for the 814,097-byte checkpoint); this
+repository's validator and census found 0 unparseable lines, 0 errored
+samples, 0 duplicate live tuples, and session boundaries exactly at the
+choreographed cuts. Two recorded limits: (1) both hard kills landed with
+the file at a tuple boundary, so the tail-repair path ran live only in
+phase 1 (by injection) — with this recorder a kill lands mid-call almost
+surely, since the torn window is the per-tuple flush itself, so only
+injection can exercise it live and the path stays covered by phase 1 plus
+its pinned unit tests; (2) staleness ran longer than phase 1 (45.3 vs
+31.0 s max), cause unrecorded — the piece-publisher margin math now counts
+on 50 s worst-case at 15 s cadence, 10 s under the bound.
 
 ## What the test establishes
 
