@@ -7,7 +7,7 @@ the production Ollama adapter (``src/aprime/systems/ollama.py``, D12 pinning
 discipline included). The transport layer now chases a file whose lines carry
 real model payloads at real pace, which is the one thing phase 1 could not
 exercise. Runs on the recording machine only; the recovering side needs
-nothing from this script.
+nothing from this script. Phase 2 HELD 2026-12-30 (contract doc, Status).
 
     python scripts/remote/phase2_transport_runner.py --dry-run
     python scripts/remote/phase2_transport_runner.py
@@ -23,17 +23,31 @@ are regenerable, never study data):
                                               expected_samples, arms, and the
                                               model pin (digest + server)
     real-transport.<config_hash>.report.json  written after the last tuple,
-                                              with the node-side sha256
+                                              with the node-side sha256 and
+                                              the error census
 
-The model pin is deliberately OUTSIDE the config hash: a moved serving stack
-must not silently open a fresh stem while the publisher watches the old one.
-Instead the pin is stored in the meta sidecar at first start, and a resume
-re-pins and REFUSES (exit 5, provision.sh's refuse code) when the model digest
-or server version has moved — D12's rule, enforced across sessions.
+Sidecars are written to ``<name>.tmp`` and atomically renamed into place, so
+a publisher snapshot can never catch a torn sidecar; a directory scanner
+should ignore the transient ``*.tmp``. The model pin is deliberately OUTSIDE
+the config hash: a moved serving stack must not silently open a fresh stem
+while the publisher watches the old one. The pin is stored in the meta
+sidecar at first start, and a resume re-pins and refuses when the model
+digest or server version has moved — D12's rule, enforced across sessions.
 
-Exit codes: 0 done, 2 paused at a tuple boundary (rerun to resume), 5 serving
-stack moved under a resumed run. Contract and acceptance criteria:
-docs/knowledge/transport-test-contract.md.
+Exit codes (each deliberate exit says its code on stdout; an exit 1 is an
+unhandled crash, never a verdict):
+
+    0    done; report written
+    2    paused at a tuple boundary (rerun the same command to resume)
+    3    server or model unreachable/absent at the pin step; nothing written
+    4    the system under test failed (preflight, or repeated all-arm
+         errors); a fresh start writes nothing, a resume keeps the checkpoint
+    5    serving stack moved under a resumed run, or its stored pin is
+         unreadable (D12: re-pin deliberately, never silently)
+    64   usage error (argparse); nothing ran
+    130  interrupted at the console
+
+Contract and acceptance criteria: docs/knowledge/transport-test-contract.md.
 """
 
 from __future__ import annotations
@@ -41,6 +55,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -51,14 +66,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from aprime.provenance import capture, corpus_fingerprint  # noqa: E402
 from aprime.recorder import (  # noqa: E402
+    RecordingFailed,
     RunPaused,
+    checkpoint_health,
     iter_invocations,
+    preflight,
     record,
     stop_requested,
 )
 from aprime.systems.ollama import (  # noqa: E402
     HttpTransport,
     OllamaConfig,
+    PinMismatch,
     build_arms,
 )
 
@@ -135,6 +154,14 @@ def _rel(path: Path) -> Path:
         return path
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    """Write-and-rename, so a publisher snapshot can never catch a torn
+    sidecar and a disk-full partial write cannot wedge later resumes."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def build_configs(model: str, host: str, num_predict: int) -> tuple[OllamaConfig, OllamaConfig]:
     common = dict(
         model=model,
@@ -205,28 +232,53 @@ def run_recording(
         return 0
 
     # ------------------------------------------------------------- pin guard
-    pin = arms["A"].pin()  # digest + server version; raises if model absent
-    if meta.exists():
-        prev = json.loads(meta.read_text(encoding="utf-8")).get("pin", {})
+    try:
+        pin = arms["A"].pin()  # digest + server version; raises when absent
+    except (PinMismatch, OSError, ValueError) as exc:
+        print(f"UNREACHABLE OR ABSENT (exit 3): {type(exc).__name__}: {exc}")
+        print("nothing was written; start again when the server serves the "
+              "pinned model")
+        return 3
+
+    if checkpoint.exists() and meta.exists():
+        try:
+            prev = json.loads(meta.read_text(encoding="utf-8")).get("pin", {})
+        except ValueError:
+            print("REFUSED (exit 5): the meta sidecar does not parse, so the "
+                  "stored pin cannot be verified against the serving stack. "
+                  "Restore or remove it deliberately, then rerun.")
+            return 5
         moved = {
             key: (prev.get(key), pin.get(key))
             for key in ("model_digest", "server_version")
             if prev.get(key) != pin.get(key)
         }
         if moved:
-            print("REFUSED: the serving stack moved under this recording "
-                  "(D12). Re-pin deliberately by removing the stale meta, or "
-                  "restore the pinned stack.")
+            print("REFUSED (exit 5): the serving stack moved under this "
+                  "recording (D12). Re-pin deliberately by removing the stale "
+                  "meta, or restore the pinned stack.")
             for key, (was, now) in moved.items():
                 print(f"  {key}: {was!r} -> {now!r}")
             return 5
+    elif meta.exists():
+        print("stale meta sidecar from a start that never recorded a tuple; "
+              "rewriting it fresh")
+
+    # Preflight by hand, BEFORE the meta sidecar exists, so a failed first
+    # start leaves nothing on disk for a freshness-checking driver to trip on.
+    result = preflight(arms, invocations[0], roster)
+    print(f"preflight: {result.summary()}")
+    if not result.ok:
+        print("PREFLIGHT FAILED (exit 4): the system under test cannot "
+              "answer. Nothing was recorded this session.")
+        return 4
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if STOP.exists():
         STOP.unlink()
         print("cleared a leftover stop flag")
 
-    meta.write_text(json.dumps({
+    _write_atomic(meta, json.dumps({
         "run_id": prov.run_id, "config_hash": prov.config_hash,
         "params": prov.params,
         # The transport watcher reads these two keys verbatim (contract doc):
@@ -237,30 +289,43 @@ def run_recording(
         "pin": {"server_version": pin.get("server_version"),
                 "model": pin.get("model"),
                 "model_digest": pin.get("model_digest")},
-    }, indent=2), encoding="utf-8")
+    }, indent=2))
 
     try:
         record(invocations, arms, k=k, checkpoint=checkpoint,
-               progress_every=5, should_stop=stop_requested(STOP))
+               progress_every=5, should_stop=stop_requested(STOP),
+               check_arms_first=False)
     except RunPaused as paused:
         print(f"PAUSED: {paused}. Rerun with the same arguments to resume.")
         return 2
+    except RecordingFailed as exc:
+        print(f"RECORDING FAILED (exit 4): {exc}")
+        print("the checkpoint keeps everything recorded so far; dead tuples "
+              "re-record on the next run")
+        return 4
 
     sha = sha256_file(checkpoint)
     lines = sum(1 for ln in checkpoint.read_text(encoding="utf-8").splitlines()
                 if ln.strip())
-    report.write_text(json.dumps({
+    health = checkpoint_health(checkpoint, arms=roster)
+    _write_atomic(report, json.dumps({
         "run_id": prov.run_id, "config_hash": prov.config_hash,
         "samples": lines, "checkpoint_sha256": sha,
+        # Exit 0 certifies completion, not health: a run whose arms kept
+        # erroring still completes, and these two counts are how a driver
+        # tells that apart without parsing the checkpoint.
+        "errored_samples": health["errored"],
+        "dead_tuples": health["dead_triples"],
         "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }, indent=2), encoding="utf-8")
-    print(f"done: {lines} samples; node-side sha256 {sha}")
+    }, indent=2))
+    print(f"done: {lines} samples; errored {health['errored']}, dead tuples "
+          f"{health['dead_triples']}; node-side sha256 {sha}")
     print("compare the recovered copy with: --validate <copy> "
           "(expect the same hash once the node is done)")
     return 0
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--n", type=int, default=40,
                     help=f"inputs, at most {len(PROMPTS)}")
@@ -276,12 +341,23 @@ def main() -> int:
     ap.add_argument("--against", metavar="PREV",
                     help="with --validate: an earlier recovered copy; checks "
                          "the tuple-succession invariant between the two")
-    args = ap.parse_args()
-    if args.validate:
-        from stub_transport_runner import run_validate
-        return run_validate(args.validate, args.against)
-    return run_recording(args.n, args.k, args.model, args.host,
-                         args.num_predict, dry_run=args.dry_run)
+    try:
+        args = ap.parse_args(argv)
+    except SystemExit as exc:
+        # argparse exits 2 on a usage error — the same code as "paused", which
+        # a rerun-on-2 driver would wait on forever. Remap to 64 (EX_USAGE);
+        # --help keeps its clean 0.
+        return 0 if not exc.code else 64
+    try:
+        if args.validate:
+            from stub_transport_runner import run_validate
+            return run_validate(args.validate, args.against)
+        return run_recording(args.n, args.k, args.model, args.host,
+                             args.num_predict, dry_run=args.dry_run)
+    except KeyboardInterrupt:
+        print("INTERRUPTED (exit 130): the checkpoint keeps every complete "
+              "tuple; rerun the same command to resume")
+        return 130
 
 
 if __name__ == "__main__":

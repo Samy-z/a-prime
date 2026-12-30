@@ -155,6 +155,18 @@ growth; every complete tuple ever recovered stays byte-for-byte final.
   and a resume re-pins and **refuses with exit 5** when the stack has moved
   (D12 across sessions) instead of recording a second baseline. `--dry-run`
   prints the exact stem the publisher should watch, with no server contact.
+  After the phase-2 run, the runner's exits were hardened for scripted
+  drivers (every deliberate exit names its code on stdout): 0 done, 2
+  paused, 3 server/model unreachable or absent (nothing written), 4 the
+  system under test failed (a fresh start writes nothing), 5 stack moved or
+  stored pin unreadable, 64 usage error (argparse's native 2 collided with
+  "paused"), 130 interrupted; a bare exit 1 is an unhandled crash, never a
+  verdict — and on Windows a hard kill also surfaces as 1, so drivers must
+  attribute by file state and stdout, not by that code. Sidecars are now
+  written to `<name>.tmp` and atomically renamed, so snapshots cannot catch
+  a torn sidecar; scanners should ignore `*.tmp`. The completion report
+  carries `errored_samples` and `dead_tuples`, because exit 0 certifies
+  completion, not health.
 
 ## What a-prime offers / asks
 
