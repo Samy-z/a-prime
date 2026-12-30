@@ -114,10 +114,15 @@ def jsonl_tuple_view(data: bytes, arms: list[str] | None = None) -> dict:
     is settled and may never change in a later version; everything at or after
     it (an incomplete trailing tuple, a torn tail) may legally be truncated by
     one resume cut and re-recorded. With ``arms``, the final run of lines
-    sharing (input_id, sample_idx) counts as settled when it covers every arm;
-    without ``arms`` the final run is always treated as possibly incomplete,
-    which is conservative in the safe direction (more divergences read as
-    resume cuts, none as silent corruption misread as fine).
+    sharing (input_id, sample_idx) is walked back in SETS of len(arms): a
+    dead tuple retried on resume appends its second set directly behind its
+    first, so arm coverage over the whole run would call a complete all-error
+    set plus a torn retry "settled" and later misread the repair's legal cut
+    as a violation (E2, OpenFleet's reviewer, 2026-12-30). Settled ends at
+    the last whole set that covers every arm. Without ``arms`` the final run
+    is always treated as possibly incomplete, which is conservative in the
+    safe direction (more divergences read as resume cuts, none as silent
+    corruption misread as fine).
     """
     entries: list[tuple[int, int, tuple, str]] = []
     pos = 0
@@ -146,13 +151,25 @@ def jsonl_tuple_view(data: bytes, arms: list[str] | None = None) -> dict:
                 break
             run.append(e)
         run.reverse()
-        covered = {e[3] for e in run}
-        if arms is not None and set(arms) <= covered:
-            stable = run[-1][1]          # the file ends on a tuple boundary
+        roster = set(arms) if arms is not None else None
+        keep = 0
+        if roster:
+            n = len(roster)
+            keep = len(run)
+            while keep:
+                partial = keep % n
+                if partial == 0:
+                    if roster <= {e[3] for e in run[keep - n:keep]}:
+                        break
+                    partial = n
+                keep -= partial
+        if keep == len(run):
+            stable = run[-1][1]          # the file ends on a set boundary
         else:
-            stable = run[0][0]           # final run possibly incomplete
+            stable = run[keep][0] if keep else run[0][0]
             final_run = {"input_id": last_key[0], "sample_idx": last_key[1],
-                         "lines": len(run), "arms": sorted(covered)}
+                         "lines": len(run) - keep,
+                         "arms": sorted({e[3] for e in run[keep:]})}
     return {"stable_bytes": stable,
             "stable_sha256": hashlib.sha256(data[:stable]).hexdigest(),
             "final_run": final_run}

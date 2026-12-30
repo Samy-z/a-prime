@@ -316,7 +316,10 @@ def repair_checkpoint_tail(path: str | Path, arms: Iterable[str]) -> TailRepair:
     leaving one permanently unparseable line that `load_checkpoint` skips
     forever), and **orphan samples of an incomplete trailing tuple** (the
     tuple re-records on resume, so the orphans would remain as shadowed
-    near-duplicate lines).
+    near-duplicate lines) — including a partial RETRY set appended behind a
+    complete all-error set of the same tuple, which arm coverage alone
+    cannot see (E2, found from outside 2026-12-30): the trailing same-key
+    run is walked back in sets of len(arms), never judged as one pool.
 
     The repair only ever truncates, and only at a tuple boundary; earlier
     bytes are never rewritten. A clean tail is a byte-identical no-op, and
@@ -383,11 +386,30 @@ def repair_checkpoint_tail(path: str | Path, arms: Iterable[str]) -> TailRepair:
                 break
             run.append(e)
         run.reverse()
-        covered = {e[3] for e in run}
-        if not roster <= covered:
-            orphans = len(run)
+        # The run is one or more appended SETS of len(roster) lines — a dead
+        # tuple retried on resume puts its second set directly behind its
+        # first — possibly ending in a partial set from a kill mid-append.
+        # Arm coverage over the WHOLE run cannot see that: a complete
+        # all-error set followed by a torn retry covers every arm, so the
+        # partial set would survive, and load_checkpoint's last-write-wins
+        # rule would then hand analysis a tuple mixed across sessions (E2,
+        # found from outside by OpenFleet's reviewer, 2026-12-30). So walk
+        # back set by set: cut a trailing partial set, and cut a full-width
+        # set that is not one complete tuple, until the tail is a whole
+        # tuple or the run is gone.
+        n = len(roster)
+        keep = len(run)
+        while keep:
+            partial = keep % n
+            if partial == 0:
+                if roster <= {e[3] for e in run[keep - n:keep]}:
+                    break
+                partial = n
+            keep -= partial
+        if keep < len(run):
+            orphans = len(run) - keep
             retruncated = last_key
-            cut = run[0][0]
+            cut = run[keep][0]
     elif torn:
         cut = 0
 

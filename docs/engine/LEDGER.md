@@ -587,6 +587,72 @@ measurements in the joint-test exchange of 2026-12-29.
 recorded after this entry (the glue path survived somewhere), or a
 repair is ever observed removing a complete tuple.
 
+## ENG-012 — SECOND FIND FROM OUTSIDE: the set-blind trailing run (dated append, 2026-12-30)
+
+OpenFleet's reviewer, probing the real functions, found the one tail the
+repair could not see (E2): the final remaining tuple completes all-error,
+the resume retries it by append, and a kill in the write window leaves a
+partial second set of the same key. The repair judged the trailing run
+by arm COVERAGE over the whole same-key run — blind to error, session
+and duplicate arms by construction (it parses only input_id, sample_idx
+and arm) — and the all-error set already covers the roster, so the
+partial retry survived. load_checkpoint's last-write-wins then assembled
+a tuple whose good arms came from the retry session and whose errored
+arm from the one before: mixed across sessions (the exposure ENG-001
+exists to bound), with even a single surviving good line defeating the
+ENG-008 dead-tuple rule (2 of 3 errored is not dead). Worst consequence,
+demonstrated end to end by the reviewer's exp.py: with nothing left to
+record, the next session writes the report, whose checkpoint_sha256
+covers bytes a tuple-boundary publisher can never ship — the transported
+recording strands with a report naming an unreachable hash.
+
+Both boundary-drawers were set-blind the same way and are fixed the same
+way: the trailing same-key run is walked back in SETS of len(roster) —
+repair_checkpoint_tail cuts a trailing partial set (and a full-width set
+that does not cover the roster); jsonl_tuple_view leaves it unsettled —
+never judged as one pooled run. The committed doubled shape (two whole
+sets, dead-then-retried) is untouched on both sides, and the boundary
+now coincides with the publisher's per-set `settled` byte for byte.
+
+**No committed data holds the shape.** Census of all 15 committed
+checkpoints (14 study + 1 drift; 19,209 lines, 0 unparseable): 6,400
+(input_id, sample_idx) groups, 0 with a line count off a multiple of
+the roster, 0 with an out-of-rotation set; 3 doubled complete groups,
+all in the k=6 banking-agent checkpoint (dead in session 0, retried
+whole in session 1) — an earlier exchange placed them in the k=20 cell;
+that was wrong. The census also pinned down that arm order is
+rotation-counterbalanced by sample_idx (recorder.py), every one of the
+6,403 consecutive sets matching its expected rotation — a property the
+fix never relies on: the walk is count-and-coverage based.
+
+**The reviewer's instrument closes it.** Their fuzz drives the REAL
+repair_checkpoint_tail, load_checkpoint and publisher settled() through
+recorder-producible states only (whole-tuple appends, one hard mid-write
+stop per session, repair before any further append) and returned 17
+violations in 3,000 seeds against the old rule. Rerun here against the
+fix, 3,000 seeds per arm: **0 violations in both arms** (plain: 20,728
+looks, 12,064 resumes, 12,036,737 bytes published; damage: 20,734 looks,
+26 publisher stops on power-cut residue, 12,022,647 bytes) — including
+the watermark invariant, the one the FIX itself had to hold: the repair
+now cuts whole valid lines, and it never cut a published byte across
+24,128 resumes.
+
+Two side-notes recorded, neither acted on: retry lines reuse the dead
+originals' `order` values (next order counts kept samples, which exclude
+dead tuples) — invisible after last-write-wins dedup, and the sort is
+stable; and a roster-blind publisher holds a finished run's final tuple
+until the report names the file's hash, so `arms` and
+`expected_samples` in the transport meta are contract keys every future
+runner must keep (the phase-2 runner writes both).
+
+**Evidence:** tests/test_tail_repair.py (five E2 cases, the end-to-end
+resume included); tests/test_collect_succession.py (the unsettled tail,
+the legal resume cut); the census (denominators above); the reviewer's
+exp.py case E2 and fuzz_real2.py, rerun post-fix at 0/3,000 in each arm.
+**Reopen if:** a committed checkpoint ever shows a same-key run off its
+roster multiple, the two boundary-drawers disagree on any file, or a
+watermark violation appears in any rerun of the fuzz.
+
 ## ENG-013 — The GPU/CPU layer split is a hidden serving-regime variable; found from outside, made observable (2026-12-30)
 
 **Finding (OpenFleet's lead session, from Ollama's own server logs;

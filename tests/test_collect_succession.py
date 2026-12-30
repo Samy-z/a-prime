@@ -112,3 +112,31 @@ def test_validate_jsonl_still_owns_corruption_and_torn_tails(tmp_path):
     f.write_bytes(_line("i0", 0, "A") + b"junk\n" + _line("i0", 0, "B"))
     v = validate_jsonl(f)
     assert v["corrupt_at"] == 2
+
+
+def test_a_partial_retry_behind_an_all_error_set_is_not_stable():
+    """E2 (OpenFleet's reviewer, 2026-12-30): a tuple whose arms all errored
+    is complete on disk and retried by append; a kill mid-retry leaves a
+    partial second set of the same key. Arm coverage over the whole key-run
+    called that tail settled, so the repair's legal cut of the retry lines
+    would then have read as a violation. The set-walk draws the boundary
+    where the recorder's repair and the publisher both do."""
+    prefix = _tuple("i0", 0) + _tuple("i0", 1)
+    full = prefix + _tuple("i0", 2)                      # the all-error set
+    e2 = (full
+          + _line("i0", 2, "A", salt="retry")
+          + _line("i0", 2, "A_prime", salt="retry"))     # killed mid-retry
+    view = jsonl_tuple_view(e2, TRIO)
+    assert view["stable_bytes"] == len(full), "the retry lines are not settled"
+    assert view["final_run"]["lines"] == 2
+    assert view["final_run"]["arms"] == ["A", "A_prime"]
+
+    # Next version: repair cut the two retry lines, the tuple re-recorded
+    # whole with different bytes. A legal resume cut, never a violation.
+    repaired = full + _tuple("i0", 2, salt="redone")
+    assert check_succession(_state(e2), repaired) == "resume_cut"
+
+    # A doubled COMPLETE set stays fully settled (the committed shape:
+    # the k=6 banking-agent checkpoint holds three such).
+    assert jsonl_tuple_view(repaired, TRIO)["stable_bytes"] == len(repaired)
+    assert jsonl_tuple_view(repaired, TRIO)["final_run"] is None

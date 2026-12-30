@@ -222,3 +222,74 @@ def test_transport_meta_carries_the_roster_fields(tmp_path, monkeypatch):
         encoding="utf-8"))
     assert meta["expected_samples"] == 2 * 1 * 3
     assert meta["arms"] == list(ARMS)
+
+
+# --------------------------------------------- E2: a partial retry set behind
+# a complete all-error set of the same tuple (OpenFleet's reviewer, 2026-12-30)
+
+
+def _e2_file(tmp_path, retry_lines=2):
+    """A checkpoint whose final (only) tuple is complete but all-error, with
+    `retry_lines` whole lines of its killed retry appended directly behind."""
+    cp = _record(tmp_path, ["i0"], k=1)       # one healthy tuple, 3 lines
+    rows = [json.loads(ln) for ln in _whole_lines(cp)]
+    originals = [dict(r, error="connection refused", output="") for r in rows]
+    retry = [dict(r, session=r["session"] + 1, order=r["order"] + 3)
+             for r in rows[:retry_lines]]
+    cp.write_bytes(b"".join(json.dumps(r).encode() + b"\n"
+                            for r in originals + retry))
+    return cp
+
+
+def test_a_partial_retry_behind_an_all_error_set_is_cut(tmp_path):
+    """Arm coverage over the whole key-run cannot see this: the all-error set
+    covers every arm, so the two killed retry lines used to survive repair,
+    and load_checkpoint's last-write-wins then built a tuple whose good arms
+    came from one session and whose errored arm from the one before."""
+    cp = _e2_file(tmp_path, retry_lines=2)
+    before = cp.read_bytes()
+
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.orphan_samples == 2
+    assert rep.retruncated == ("i0", 0)
+    assert before.startswith(cp.read_bytes()), "truncation, never a rewrite"
+    assert len(_whole_lines(cp)) == 3, "the complete all-error set stays"
+
+    _, done, _ = load_checkpoint(cp)
+    assert done == set(), "the tuple reads dead, so a resume redoes it whole"
+
+    assert not repair_checkpoint_tail(cp, ARMS).repaired, "idempotent"
+
+
+def test_a_single_retry_line_behind_an_all_error_set_is_cut(tmp_path):
+    cp = _e2_file(tmp_path, retry_lines=1)
+    rep = repair_checkpoint_tail(cp, ARMS)
+    assert rep.orphan_samples == 1
+    assert len(_whole_lines(cp)) == 3
+
+
+def test_a_complete_retry_behind_an_all_error_set_is_kept(tmp_path):
+    """The committed doubled-triples shape (the k=6 banking-agent checkpoint
+    holds three): both sets whole, nothing cut, the retry's arms win whole."""
+    cp = _e2_file(tmp_path, retry_lines=3)
+    before = cp.read_bytes()
+    assert not repair_checkpoint_tail(cp, ARMS).repaired
+    assert cp.read_bytes() == before
+
+    rows, done, _ = load_checkpoint(cp)
+    assert done == {("i0", 0)}
+    assert all(not r.error for r in rows), "the retry's arms win whole"
+    assert len({r.session for r in rows}) == 1, "no tuple mixed across sessions"
+
+
+def test_e2_end_to_end_a_resume_rerecords_the_tuple_whole(tmp_path):
+    cp = _e2_file(tmp_path, retry_lines=2)
+    record(iter_invocations(["i0"]), _arms(["i0"]), k=1, checkpoint=cp)
+
+    rows, done, _ = load_checkpoint(cp)
+    assert done == {("i0", 0)}
+    assert all(not r.error for r in rows)
+    assert len({r.session for r in rows}) == 1
+    # The all-error original is still byte-present behind it (append-only);
+    # only the partial retry was cut.
+    assert len(_whole_lines(cp)) == 6
